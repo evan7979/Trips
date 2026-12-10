@@ -200,7 +200,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .rf:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .rf.spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.day{position:sticky;top:0;z-index:2;background:var(--band);margin:18px calc(-1 * max(16px,env(safe-area-inset-left))) 10px;padding:9px max(16px,env(safe-area-inset-left));border:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.day{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)!important;margin:18px calc(-1 * max(16px,env(safe-area-inset-left))) 10px;padding:9px max(16px,env(safe-area-inset-left));border:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .day h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:750}
 .day .place{font-size:14px}
 .dadd{border:0;background:var(--card);color:var(--blue);border-radius:99px;width:32px;height:32px;font-size:20px;line-height:1;cursor:pointer;flex:none;box-shadow:0 0 0 1px var(--line)}
@@ -456,15 +456,15 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   const it=keys.map(k=>`<div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned${k>=t.start&&k<=t.end?` · <button class="linkbtn" type="button" data-add="${k}">Add a plan</button>`:''}</div>`}`).join('');
   const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
-  $('trip').innerHTML=`<div class="cover thead" style="${coverOf(t)}"><a class="back" href="#trips">‹ Trips</a><h1>${esc(name)}</h1>${where?`<div class="sub">${esc(where)}</div>`:''}<div class="dates">${esc(nice(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days</div>${tripRoute(t).length>1?`<div class="route">${tripRoute(t).map(c=>`<span>${esc(c)}</span>`).join('<i>→</i>')}</div>`:''}</div>
+  $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a><h1 style="margin:2px 0 0">${esc(name)}</h1>
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
-  ${t.end>=today()?`<p><a class="btn" href="#points" data-pf="${esc(t.id)}">Find award seats for this trip</a></p>`:''}
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
   ${tripDocs(t)}
+  ${t.end>=today()?`<p><a class="btn" href="#points" data-pf="${esc(t.id)}">Find award seats for this trip</a></p>`:''}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
   ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
 /* ---------- points: award seats from seats.aero, priced in Capital One miles ---------- */
