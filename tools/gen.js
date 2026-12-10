@@ -27,7 +27,7 @@ for(const tr of S.trips){
     const d0=st.slice(0,10);if(d0<tr.start||d0>tr.end)continue;
     if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
     if(its.some(i=>i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
-    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[]});}
+    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[],link:e.htmlLink||''});}
   // Where we are: "Where: YYYY-MM-DD to YYYY-MM-DD Place" lines in the trip event
   const where={};for(const x of tr.desc.matchAll(/^\\s*Where:\\s*(\\d{4}-\\d\\d-\\d\\d)\\s*to\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(.+)$/gim)){for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim()}
   const lg=cfg.legs[tr.name];

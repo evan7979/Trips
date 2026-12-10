@@ -236,6 +236,11 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .sheet-bg{position:fixed;inset:0;background:#0008;z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 .sheet .sh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.item .ttl .ed{margin-left:auto;border:0;background:none;color:var(--blue);font-weight:650;font-size:14px;cursor:pointer;padding:4px 0 4px 10px;min-height:32px;flex:none}
+.chip.ed2{color:var(--dim);border-style:dashed}
+.btn.del{color:var(--red);border-color:var(--red)}
+.btn.del.sure{background:var(--red);color:#fff}
+.addform .acts{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 <nav class="tabs" id="tabs" hidden>
   <a class="tab" href="#today" data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1.5 3h-3zm0 20-1.5-3h3zM2 12l3-1.5v3zm20 0-3 1.5v-3z"/></svg>Today</a>
@@ -293,7 +298,7 @@ async function loadData(){
   catch(e){fromNet=false;const c=await caches.match(new URL('data.enc.json',location.href).pathname).catch(()=>null);if(c)sealed=await c.json()}
   if(!sealed)throw new Error('No trip data on this phone yet. Open the app once while online.');
   DATA=JSON.parse(new TextDecoder().decode(await openSealed(sealed)));
-  const L=await kvGet('live');if(L&&L.at>Date.parse(DATA.generated))applyLive(L);syncLabel();
+  const L=await kvGet('live');if(L&&L.at>Date.parse(DATA.generated))applyLive(L);applyEdits();syncLabel();
   let done='';try{done=sessionStorage.getItem('trips-refreshed')||'';sessionStorage.removeItem('trips-refreshed')}catch(e){}
   if(done)setTimeout(()=>toast(done==='live'?'Up to date · live from your calendar and travel sheet':done==='nolive'?'Up to date with the last hourly sync. Set up live refresh in Trips › Settings for instant updates':'Couldn’t reach Google ('+done.slice(5)+'). Showing the last sync',5000),300)}
 
@@ -329,7 +334,7 @@ const docBtns=i=>{const d=(i.docs||[]).map(x=>`<button class="doc" type="button"
 const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
 function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.reminder}<span>${esc(i.title)}</span></div>`;
   const isF=i.type==='flight'&&(i.from||i.to);
-  const head=`<div class="ttl">${tl?'':ICON[i.type]||ICON.note}${esc(i.title)}${i.pending?' <span class="chip sync">Syncing</span>':''}</div>`;
+  const head=`<div class="ttl">${tl?'':ICON[i.type]||ICON.note}${esc(i.title)}${i.pending?' <span class="chip sync">Syncing</span>':''}${i._edited?' <span class="chip ed2">Edited</span>':''}${i._k&&i.type!=='refund'?`<button class="ed" type="button" data-edit="${esc(i._k)}" aria-label="Edit or delete ${esc(i.title)}">Edit</button>`:''}</div>`;
   const body=isF?`<div class="fl"><div><div class="c">${esc(code(i.from))}</div><div class="tm">${esc(hm(i.start)||'—')}</div><div class="pl">${esc(i.from)}</div></div><div class="ar">→</div><div class="r"><div class="c">${esc(code(i.to))}</div><div class="tm">${esc(hasTime(i.end)?(i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':'')+hm(i.end):'—')}</div><div class="pl">${esc(i.to)}</div></div></div>`
     :`<div class="when">${esc(tl&&i.type==='event'&&hasTime(i.start)?(hasTime(i.end)?'Until '+hm(i.end):''):when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
@@ -339,7 +344,7 @@ function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.r
 const TCOL={flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98'};
 const ZS={'Europe/London':'UK','Europe/Madrid':'Spain','Europe/Paris':'France','Europe/Vienna':'Austria','Europe/Amsterdam':'NL','Europe/Berlin':'Germany','Europe/Lisbon':'Portugal','America/Los_Angeles':'LA','America/New_York':'NY'};
 const atOf=i=>i._at||i.start,tzOf=i=>i._tz||i.startTz,dayOf=i=>atOf(i).slice(0,10),atMs=i=>toUtc(atOf(i),tzOf(i))||0;
-function expand(items){const out=[];for(const i of items){if(i.type==='refund')continue;out.push(i);const e=(i.end||'').slice(0,10);
+function expand(items){const out=[];for(const i of items){if(i.type==='refund'||i.gone)continue;out.push(i);const e=(i.end||'').slice(0,10);
   if((i.type==='hotel'||i.type==='flight')&&e&&e!==i.start.slice(0,10))out.push({...i,_kind:i.type==='hotel'?'checkout':'arrive',_at:i.end,_tz:i.endTz||i.startTz})}return out}
 const lane=i=>i.type==='reminder'?2:i.type==='note'?1:0;
 const sortDay=a=>a.sort((x,y)=>lane(x)-lane(y)||(hasTime(atOf(x))?1:0)-(hasTime(atOf(y))?1:0)||atMs(x)-atMs(y));
@@ -363,7 +368,7 @@ function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
 
 /* ---------- views ---------- */
 function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
-function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type==='flight'||i.type==='hotel').map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
+function nextItem(tr){const now=Date.now();return tr.items.filter(i=>!i.gone&&(i.type==='flight'||i.type==='hotel')).map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
 function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map(checkinCard).join('');
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
@@ -389,7 +394,7 @@ function renderTrips(){const d=today();const now=DATA.trips.filter(t=>t.start<=d
   $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}${liveSettings()}`;fillLiveSettings()}
 /* where we are each day: the trip's Where lines, else the flight route that day */
 const cityOf=x=>String(x||'').replace(/\([A-Z]{3}\)/g,'').replace(/\bT\d\b/g,'').replace(/\b(Heathrow|Gatwick|Stansted|Luton|Charles de Gaulle|Schiphol|Airport)\b/gi,'').replace(/\s+/g,' ').trim();
-function placeOn(t,d){const fl=t.items.filter(i=>i.type==='flight'&&i.start.slice(0,10)===d).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+function placeOn(t,d){const fl=t.items.filter(i=>!i.gone&&i.type==='flight'&&i.start.slice(0,10)===d).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
   if(fl.length){const chain=[cityOf(fl[0].from)];for(const f of fl){const c=cityOf(f.to);if(c&&c!==chain[chain.length-1])chain.push(c)}return chain.filter(Boolean).join(' → ')}
   return (t.where||{})[d]||''}
 function tripRoute(t){const seq=[];for(const x of t.days){const p=placeOn(t,x.d);for(const c of p.split(' → '))if(c&&seq[seq.length-1]!==c)seq.push(c)}
@@ -398,7 +403,7 @@ function tripRoute(t){const seq=[];for(const x of t.days){const p=placeOn(t,x.d)
 const PALETTE=['#1d3c8f','#c8402a','#2e7d5b','#8a5a12','#6b3fa0','#0f7c8c','#b0306a','#4b5563'];
 function placeColors(t){const m={};let k=0;for(const x of t.days)for(const c of placeOn(t,x.d).split(' → '))if(c&&!(c in m))m[c]=PALETTE[k++%PALETTE.length];return m}
 function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col=placeColors(t),items={};
-  for(const i of t.items){if(i.type==='refund'||i.type==='note'||i.type==='reminder')continue;const k=i.start.slice(0,10);(items[k]||(items[k]=[])).push(i)}
+  for(const i of t.items){if(i.type==='refund'||i.type==='note'||i.type==='reminder'||i.gone)continue;const k=i.start.slice(0,10);(items[k]||(items[k]=[])).push(i)}
   const a=pd(t.start),b=pd(t.end),from=addDays(a,-((a.getDay()+6)%7)),to=addDays(b,6-((b.getDay()+6)%7));
   let h=`<div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>`<div class="wd">${w}</div>`).join('')}`;
   for(let q=from;q<=to;q=addDays(q,1)){const k=ymd(q),dd=q.getDate(),lab=(k===t.start||dd===1)?q.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):dd;
@@ -409,7 +414,7 @@ function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col
   return `<div class="legend2">${Object.entries(col).map(([c,v])=>`<span><i style="background:${v}"></i>${esc(c)}</span>`).join('')}</div>${h}<p class="small dim">Colour shows where you sleep that night. Tap a day to see it in the list.</p>`}
 let tripMode='list';
 function tripDocs(t){const all=[];for(const i of t.items)for(const d of (i.docs||[]))all.push({...d,item:i});
-  const flights=t.items.filter(i=>i.type==='flight'&&!(i.docs||[]).some(x=>/boarding/i.test(x.name))).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+  const flights=t.items.filter(i=>!i.gone&&i.type==='flight'&&!(i.docs||[]).some(x=>/boarding/i.test(x.name))).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
   return `<h2 style="margin-top:26px">Documents</h2><div class="dlist">${all.map(d=>`<button class="row doc-row" type="button" data-doc="${esc(d.id)}" data-name="${esc(d.name)}" data-mime="${esc(d.mime)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="display:flex;gap:10px;align-items:center"><span class="doc" style="border:0;background:none;padding:0;min-height:0">${DOC}</span><span><b>${esc(d.name)}</b><br><span class="small dim">${esc(d.item.title)} · ${esc(short(d.item.start))}</span></span></span><span class="dim">›</span></button>`).join('')||'<p class="empty">No documents yet.</p>'}
   ${flights.length?`<div class="card small"><b>Boarding passes still to add</b><br>${flights.map(f=>esc(f.title)+' · '+esc(short(f.start))).join('<br>')}</div>`:''}
   <p class="small dim">To add a boarding pass, e-ticket or voucher, forward the email or PDF to Evan with “Trips” in the subject, and Claude adds it here, ready offline.</p></div>`}
@@ -417,7 +422,7 @@ function tripDocs(t){const all=[];for(const i of t.items)for(const d of (i.docs|
 const AIRLINES=[[/virgin/i,'Virgin Atlantic','https://www.virginatlantic.com'],[/\bKLM\b/i,'KLM','https://www.klm.com'],[/vueling/i,'Vueling','https://www.vueling.com'],[/american/i,'American Airlines','https://www.aa.com'],[/british airways|\bBA\b/i,'British Airways','https://www.britishairways.com'],[/air france/i,'Air France','https://www.airfrance.com'],[/iberia/i,'Iberia','https://www.iberia.com'],[/easyjet/i,'easyJet','https://www.easyjet.com']];
 const airlineOf=i=>AIRLINES.find(a=>a[0].test(i.title))||null;
 function checkinDue(){const now=Date.now(),out=[];if(!DATA)return out;
-  for(const t of DATA.trips)for(const i of t.items){if(i.type!=='flight'||!hasTime(i.start))continue;const ms=toUtc(i.start,i.startTz),al=airlineOf(i),open=(al&&al[1]==='KLM'?30:24)*36e5;
+  for(const t of DATA.trips)for(const i of t.items){if(i.gone||i.type!=='flight'||!hasTime(i.start))continue;const ms=toUtc(i.start,i.startTz),al=airlineOf(i),open=(al&&al[1]==='KLM'?30:24)*36e5;
     if(ms-now<=open&&ms-now>36e5)out.push({i,ms,al})}
   return out.sort((a,b)=>a.ms-b.ms)}
 const checkinCard=c=>`<div class="checkin" role="alert"><div><span class="small">Check in now</span><b>${esc(c.i.title)}</b><span class="small dim">Departs ${esc(until(c.ms))} · ${esc(hm(c.i.start))} ${esc(city(c.i.startTz))}${c.i.ref?' · '+esc(c.i.ref):''}</span></div>${c.al?`<a class="btn pri" href="${c.al[2]}" target="_blank" rel="noopener">Check in on ${esc(c.al[1])}</a>`:''}</div>`;
@@ -429,7 +434,7 @@ const getPend=()=>{try{return JSON.parse(localStorage.getItem(pendKey)||'[]')}ca
 const setPend=a=>{try{localStorage.setItem(pendKey,JSON.stringify(a))}catch(e){}};
 function pendingFor(t){const have=new Set(t.items.map(i=>i.title.toLowerCase()+'|'+i.start.slice(0,16)));
   const left=getPend().filter(p=>!have.has(p.title.toLowerCase()+'|'+p.start));if(left.length!==getPend().length)setPend(left);
-  return left.filter(p=>p.trip===t.name).map(p=>({type:'event',title:p.title,start:p.start,startTz:p.tz,end:p.end,endTz:p.tz,from:'',to:p.loc,ref:'',details:'',cost:0,docs:[],pending:true}))}
+  return left.filter(p=>p.trip===t.name).map(p=>({type:'event',title:p.title,start:p.start,startTz:p.tz,end:p.end,endTz:p.tz,from:'',to:p.loc,ref:'',details:'',cost:0,docs:[],pending:true,_k:'p|'+p.title.toLowerCase()+'|'+p.start}))}
 function addForm(t,day){const d0=day&&day>=t.start&&day<=t.end?day:today()>=t.start&&today()<=t.end?today():t.start,p0=placeOn(t,d0).split(' → ').pop();
   return `<form class="addform" id="planForm" data-trip="${esc(t.name)}">
   <label>What<input id="pTitle" required placeholder="e.g. Ricardo &amp; Kat - Dinner"></label>
@@ -444,6 +449,50 @@ function openAdd(day){const t=CUR;if(!t)return;closeSheet();const s=document.cre
   s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add a plan"><div class="sh"><h2>Add a plan</h2><button class="btn" type="button" data-close-sheet>Cancel</button></div>${addForm(t,day)}</div>`;
   document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()});
   setTimeout(()=>{const f=$('pTitle');if(f)f.focus()},60)}
+/* edit or delete a plan: changes are kept on this phone and laid over every refresh, so a deleted plan doesn't come back.
+   Each plan is known by its original type, title and start; if it's changed in Google Calendar or the travel sheet, Google's version shows again. */
+const editKey='trips-edits';
+const getEdits=()=>{try{return JSON.parse(localStorage.getItem(editKey)||'{}')}catch(e){return {}}};
+const setEdits=o=>{try{localStorage.setItem(editKey,JSON.stringify(o))}catch(e){}};
+const keyOf=i=>i.type+'|'+String(i.title||'').toLowerCase()+'|'+String(i.start||'').slice(0,16);
+const FIELDS=['title','start','end','startTz','endTz','from','to','details'];
+function applyEdits(){if(!DATA)return;const E=getEdits();
+  for(const t of DATA.trips)for(const i of t.items){if(!i._k)i._k=keyOf(i);const e=E[i._k];
+    delete i.gone;delete i._edited;if(i._orig){Object.assign(i,i._orig);delete i._orig}
+    if(!e)continue;if(e.del){i.gone=true;continue}
+    i._orig={};for(const f of FIELDS)if(f in e){i._orig[f]=i[f];i[f]=e[f]}i._edited=true}}
+function findItem(k){if(!CUR)return null;if(k.startsWith('p|'))return pendingFor(CUR).find(i=>i._k===k)||null;return CUR.items.find(i=>i._k===k)||null}
+function openEdit(k){const i=findItem(k);if(!i)return;closeSheet();const timed=hasTime(i.start),isF=i.type==='flight',tzs=[...TZS];
+  for(const z of [i.startTz,i.endTz])if(z&&!tzs.some(x=>x[0]===z))tzs.push([z,ZS[z]||z.split('/').pop().replace(/_/g,' ')]);
+  const tzSel=(id,v)=>`<select id="${id}">${v?'':'<option value="">—</option>'}${tzs.map(([z,n])=>`<option value="${z}" ${z===v?'selected':''}>${esc(n)} time</option>`).join('')}</select>`;
+  const s=document.createElement('div');s.className='sheet-bg';
+  s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="Edit plan"><div class="sh"><h2>Edit</h2><button class="btn" type="button" data-close-sheet>Cancel</button></div>
+  <form class="addform" id="editForm" data-k="${esc(k)}">
+  <label>What<input id="eTitle" required value="${esc(i.title)}"></label>
+  <div class="two"><label>${i.type==='hotel'?'Check in':'Starts'}<input id="eSD" type="date" required value="${esc((i.start||'').slice(0,10))}"></label><label>${timed?'Time':'&nbsp;'}<input id="eST" type="time" value="${esc(hm(i.start))}" ${timed?'':'hidden'}></label></div>
+  <div class="two"><label>${i.type==='hotel'?'Check out':'Ends'}<input id="eED" type="date" value="${esc((i.end||i.start||'').slice(0,10))}"></label><label>${timed?'Time':'&nbsp;'}<input id="eET" type="time" value="${esc(hm(i.end))}" ${timed?'':'hidden'}></label></div>
+  <div class="two"><label>${isF?'Leaves, time zone':'Time zone'}${tzSel('eSTz',i.startTz)}</label>${isF?`<label>Lands, time zone${tzSel('eETz',i.endTz||i.startTz)}</label>`:''}</div>
+  ${isF?`<div class="two"><label>From<input id="eFrom" value="${esc(i.from)}"></label><label>To<input id="eTo" value="${esc(i.to)}"></label></div>`:`<label>Where<input id="eTo" value="${esc(i.type==='hotel'?(i.to||i.from):i.to)}"></label>`}
+  ${i.pending?'':`<label>Notes<input id="eDet" value="${esc(i.details)}"></label>`}
+  <div class="acts"><button class="btn pri" type="submit">Save</button><button class="btn del" type="button" data-del>Delete</button>${i._edited?'<button class="btn" type="button" data-undo>Undo my changes</button>':''}</div>
+  <p class="small dim" style="margin:0">${i.pending?'This plan is still on its way from Google Calendar.':'Changes stay on this phone and stick through refreshes. They don’t change Google Calendar or the travel sheet, or Mickey’s phone.'}${i.link?' To change it everywhere, edit it in Google Calendar too.':''}</p>
+  ${i.link?`<a class="btn" href="${esc(i.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}</form></div>`;
+  document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()})}
+function saveEdit(k,ch){if(k.startsWith('p|')){const L=getPend(),p=L.find(x=>'p|'+x.title.toLowerCase()+'|'+x.start===k);if(!p)return;
+    if(ch.del)L.splice(L.indexOf(p),1);else{p.title=ch.title;p.start=ch.start;p.end=ch.end;p.tz=ch.startTz;p.loc=ch.to}setPend(L);return}
+  const E=getEdits();if(ch===null)delete E[k];else E[k]=ch;setEdits(E);applyEdits()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){e.preventDefault();openEdit(b.dataset.edit);return}
+  const d=e.target.closest('[data-del]');if(d){const f=d.closest('form');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Tap again to delete';return}
+    saveEdit(f.dataset.k,{del:true});closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Deleted on this phone');return}
+  const u=e.target.closest('[data-undo]');if(u){saveEdit(u.closest('form').dataset.k,null);closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Back to the original')}});
+document.addEventListener('submit',e=>{if(e.target.id!=='editForm')return;e.preventDefault();const k=e.target.dataset.k,i=findItem(k);if(!i)return;const v=id=>{const x=$(id);return x?x.value.trim():null};
+  const st=v('eST'),et=v('eET'),sd=v('eSD'),ed=v('eED')||sd,stz=v('eSTz')||'';
+  const ch={title:v('eTitle'),start:sd+(st?' '+st:''),end:ed?ed+(et?' '+et:''):'',startTz:stz,endTz:$('eETz')?v('eETz')||stz:(i.type==='hotel'?i.endTz||stz:stz)};
+  if(!sd)return;
+  if(!ch.title||!ch.start)return;if(ch.end&&toUtc(ch.end,ch.endTz)<toUtc(ch.start,ch.startTz)){toast('It ends before it starts',2500);return}
+  if($('eFrom'))ch.from=v('eFrom');if(i.type==='hotel'&&!i.to&&i.from)ch.from=v('eTo');else ch.to=v('eTo');if($('eDet'))ch.details=v('eDet');
+  if(i._orig)for(const f of FIELDS)if(f in i._orig&&!(f in ch))ch[f]=i[f];
+  saveEdit(k,ch);closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Saved on this phone')});
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
@@ -558,14 +607,14 @@ function applyLive(L){if(!L||!DATA)return;const rows=L.items||[],evs=L.events||[
       if(d0<tr.start||d0>tr.end)continue;
       if(/^flight\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
       if(its.some(i=>i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
-      its.push({type:'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:e.end.timeZone||tz,from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[]})}
+      its.push({type:'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:e.end.timeZone||tz,from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[],link:e.htmlLink||''})}
     tr.items=its;
     const te=evs.find(e=>new RegExp('^\\s*Trip:\\s*'+reEsc(tr.name)+'\\s*$','mi').test(e.description||''));
     if(te){const d=te.description,where={};
       for(const x of d.matchAll(/^\s*Where:\s*(\d{4}-\d\d-\d\d)\s*to\s*(\d{4}-\d\d-\d\d)\s+(.+)$/gim))for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim();
       if(Object.keys(where).length)tr.where=where;
       tr.notes=d.split('\n').filter(l=>l.trim()&&!/^\s*(Trip|Days|Budget|Where):/i.test(l)).join('\n')}}
-  DATA.liveAt=L.at}
+  DATA.liveAt=L.at;applyEdits()}
 async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key||!DATA)return null;
   const d=today(),act=DATA.trips.filter(t=>t.end>=d);if(!act.length)return null;
   const from=ymd(addDays(pd(act.map(t=>t.start).sort()[0]),-1)),to=ymd(addDays(pd(act.map(t=>t.end).sort().pop()),2));
