@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Trips">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
 <style>
 /* VOICE  calm and exact, like a good boarding pass: the next thing you need, large, nothing else
    IDEA   the boarding pass and the departure board: big local times, codes you can read at a desk
@@ -200,7 +200,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .rf:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .rf.spin svg{animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.day{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)!important;margin:18px calc(-1 * max(16px,env(safe-area-inset-left))) 10px;padding:9px max(16px,env(safe-area-inset-left));border:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.day{position:sticky;top:0;z-index:2;background:var(--blk,var(--bg));margin:18px calc(-1 * max(16px,env(safe-area-inset-left))) 10px;padding:9px max(16px,env(safe-area-inset-left));border:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .day h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:750}
 .day .place{font-size:14px}
 .dadd{border:0;background:var(--card);color:var(--blue);border-radius:99px;width:32px;height:32px;font-size:20px;line-height:1;cursor:pointer;flex:none;box-shadow:0 0 0 1px var(--line)}
@@ -211,7 +211,10 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 .tl .ti:only-child::before{display:none}
 .ti .tm{text-align:right;font-weight:700;font-size:15px;padding-top:10px;line-height:1.1}
 .ti .tm small{display:block;font-size:11px;font-weight:600;color:var(--dim);margin-top:2px}
-.ti .dot{width:34px;height:34px;border-radius:50%;background:var(--c);display:grid;place-items:center;position:relative;z-index:1;margin-top:4px;box-shadow:0 0 0 3px var(--bg)}
+.dblk{--blk:#f8fafd;background:var(--blk);margin:0 calc(-1 * max(16px,env(safe-area-inset-left)));padding:0 max(16px,env(safe-area-inset-left)) 12px}
+.dblk.alt{--blk:#e3ebf5}
+.dblk .day{margin-top:0;margin-bottom:6px}
+.ti .dot{width:34px;height:34px;border-radius:50%;background:var(--c);display:grid;place-items:center;position:relative;z-index:1;margin-top:4px;box-shadow:0 0 0 3px var(--blk,var(--bg))}
 .ti .dot .ico{width:18px;height:18px;color:#fff}
 .ti .item{margin:0;border-radius:12px;box-shadow:0 1px 2px #16202b0d}
 .item.ghost{background:var(--soft)}
@@ -453,7 +456,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   for(const i of expand([...t.items,...pendingFor(t)])){const k=dayOf(i);(byDay[k]||(byDay[k]=[])).push(i)}
   const types=Object.fromEntries(t.days.map(x=>[x.d,x.t]));
   const keys=[...new Set([...t.days.map(x=>x.d),...Object.keys(byDay)])].sort();
-  const it=keys.map(k=>`<div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned${k>=t.start&&k<=t.end?` · <button class="linkbtn" type="button" data-add="${k}">Add a plan</button>`:''}</div>`}`).join('');
+  const it=keys.map((k,n)=>`<section class="dblk${n%2?' alt':''}"><div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned${k>=t.start&&k<=t.end?` · <button class="linkbtn" type="button" data-add="${k}">Add a plan</button>`:''}</div>`}</section>`).join('');
   const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
   $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a><h1 style="margin:2px 0 0">${esc(name)}</h1>
