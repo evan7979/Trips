@@ -27,13 +27,15 @@ for(const tr of S.trips){
     const d0=st.slice(0,10);if(d0<tr.start||d0>tr.end)continue;
     if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
     if(its.some(i=>i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
-    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[],link:e.htmlLink||''});}
+    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[]});}
   // Where we are: "Where: YYYY-MM-DD to YYYY-MM-DD Place" lines in the trip event
   const where={};for(const x of tr.desc.matchAll(/^\\s*Where:\\s*(\\d{4}-\\d\\d-\\d\\d)\\s*to\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(.+)$/gim)){for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim()}
   const lg=cfg.legs[tr.name];
   out.trips.push({id:tr.id,name:tr.name,title:(ev.summary||tr.name).replace(/^✈\\s*/,''),start:tr.start,end:tr.end,days:tr.days,
     counted:tr.on,personal:tr.personal,notes,where,legs:lg?{...lg,known:true}:{l:0,m:0,s:0,known:false},items:its,ground,cardBook:Math.round(cardBook*100)/100});
 }
+// Edits made in the app, shared by both phones ("App edits" tab: key, trip, edit JSON)
+if(fs.existsSync('edits.json')){out.edits={};for(const r of read('edits.json')){if(!r[0]||r[0]==='Key')continue;try{out.edits[r[0]]=JSON.parse(r[2])}catch(e){}}}
 fs.writeFileSync('data.json',JSON.stringify(out));
 console.log(out.trips.map(t=>t.name+': '+t.items.length+' items, '+t.ground.length+' card lines').join('\\n'));
 `);

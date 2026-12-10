@@ -8,12 +8,18 @@ The repository is public, so all trip data is locked:
 - Never commit unlocked data (`data.json`), bank exports or anything listed in `.gitignore`.
 
 ## Updating the trip data
-1. Read the "ER & MD Travel" Google Sheet (Items and Trip budgets tabs), the trip events in Google Calendar ("Trip:" in the description) and the money plan's card transactions.
-2. Put them in `tools/` as `items.json`, `calendar.json` (trip events), `events.json` (every calendar event during the trips), `legs.json`, `tx.json`, `sheet.json` (these are gitignored), with `core.js` taken from the money app ("ER & MD Money Plan" artifact) so the budget rules match.
+1. Read the "ER & MD Travel" Google Sheet (Items, Trip budgets and App edits tabs), the trip events in Google Calendar ("Trip:" in the description) and the money plan's card transactions.
+2. Put them in `tools/` as `items.json`, `calendar.json` (trip events), `events.json` (every calendar event during the trips), `legs.json`, `tx.json`, `sheet.json`, `edits.json` (the App edits tab's rows) (these are gitignored), with `core.js` taken from the money app ("ER & MD Money Plan" artifact) so the budget rules match.
 3. `node tools/gen.js` (run inside `tools/`) writes `data.json`; then `node seal.js data.json ../data.enc.json`.
 4. Commit only `data.enc.json` and push. Phones pick it up next time they're online.
 
 Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new app.
+
+## Editing and deleting from the app
+- Edits and deletions made in the app are shared by both phones through the travel sheet's "App edits" tab (Key, Trip, Edit as JSON, Updated), written by the `doPost` in Evan's live-refresh Apps Script. They never change Google Calendar or the Items tab.
+- A plan's key is `type|title in lower case|start` from the original data. If the plan changes in Google itself, the key no longer matches and Google's version shows.
+- Deleting a booking only hides it from the itinerary; its cost still counts in the budget.
+- Without live refresh set up on a phone, that phone's edits wait on the phone.
 
 ## Documents (boarding passes, e-tickets, vouchers)
 - Lock a file with `node adddoc.js <file>` inside `tools/`: it writes `docs/<id>.enc.json` and prints the id. Never commit the original file.

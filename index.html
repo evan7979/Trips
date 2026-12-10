@@ -449,14 +449,17 @@ function openAdd(day){const t=CUR;if(!t)return;closeSheet();const s=document.cre
   s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add a plan"><div class="sh"><h2>Add a plan</h2><button class="btn" type="button" data-close-sheet>Cancel</button></div>${addForm(t,day)}</div>`;
   document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()});
   setTimeout(()=>{const f=$('pTitle');if(f)f.focus()},60)}
-/* edit or delete a plan: changes are kept on this phone and laid over every refresh, so a deleted plan doesn't come back.
-   Each plan is known by its original type, title and start; if it's changed in Google Calendar or the travel sheet, Google's version shows again. */
+/* edit or delete a plan. Edits are shared between both phones through the "App edits" tab of the travel sheet
+   (via the live-refresh script), never written to Google Calendar. Each plan is known by its original type, title and start,
+   so if it's changed in Google itself, Google's version shows again. Until an edit reaches the sheet it waits on this phone. */
 const editKey='trips-edits';
 const getEdits=()=>{try{return JSON.parse(localStorage.getItem(editKey)||'{}')}catch(e){return {}}};
 const setEdits=o=>{try{localStorage.setItem(editKey,JSON.stringify(o))}catch(e){}};
+let SHARED={};
 const keyOf=i=>i.type+'|'+String(i.title||'').toLowerCase()+'|'+String(i.start||'').slice(0,16);
 const FIELDS=['title','start','end','startTz','endTz','from','to','details'];
-function applyEdits(){if(!DATA)return;const E=getEdits();
+const allEdits=()=>{const L=getEdits(),A={...((DATA&&DATA.edits)||{}),...SHARED};for(const k of Object.keys(L))if(L[k]===null)delete A[k];else A[k]=L[k];return A};
+function applyEdits(){if(!DATA)return;const E=allEdits();
   for(const t of DATA.trips)for(const i of t.items){if(!i._k)i._k=keyOf(i);const e=E[i._k];
     delete i.gone;delete i._edited;if(i._orig){Object.assign(i,i._orig);delete i._orig}
     if(!e)continue;if(e.del){i.gone=true;continue}
@@ -474,25 +477,41 @@ function openEdit(k){const i=findItem(k);if(!i)return;closeSheet();const timed=h
   <div class="two"><label>${isF?'Leaves, time zone':'Time zone'}${tzSel('eSTz',i.startTz)}</label>${isF?`<label>Lands, time zone${tzSel('eETz',i.endTz||i.startTz)}</label>`:''}</div>
   ${isF?`<div class="two"><label>From<input id="eFrom" value="${esc(i.from)}"></label><label>To<input id="eTo" value="${esc(i.to)}"></label></div>`:`<label>Where<input id="eTo" value="${esc(i.type==='hotel'?(i.to||i.from):i.to)}"></label>`}
   ${i.pending?'':`<label>Notes<input id="eDet" value="${esc(i.details)}"></label>`}
-  <div class="acts"><button class="btn pri" type="submit">Save</button><button class="btn del" type="button" data-del>Delete</button>${i._edited?'<button class="btn" type="button" data-undo>Undo my changes</button>':''}</div>
-  <p class="small dim" style="margin:0">${i.pending?'This plan is still on its way from Google Calendar.':'Changes stay on this phone and stick through refreshes. They don’t change Google Calendar or the travel sheet, or Mickey’s phone.'}${i.link?' To change it everywhere, edit it in Google Calendar too.':''}</p>
-  ${i.link?`<a class="btn" href="${esc(i.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>`:''}</form></div>`;
+  <div class="acts"><button class="btn pri" type="submit">Save</button><button class="btn del" type="button" data-del>Delete</button>${i._edited?'<button class="btn" type="button" data-undo>Undo changes</button>':''}</div>
+  <p class="small dim" style="margin:0">${i.pending?'This plan is still on its way from Google Calendar, so changes stay on this phone for now.':'Changes show on both phones. Google Calendar isn’t changed.'+(i.type!=='event'&&i.cost?' Deleting a booking only takes it off the itinerary: its cost still counts in the budget.':'')}</p></form></div>`;
   document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()})}
-function saveEdit(k,ch){if(k.startsWith('p|')){const L=getPend(),p=L.find(x=>'p|'+x.title.toLowerCase()+'|'+x.start===k);if(!p)return;
+/* ch: the new fields, {del:true}, or null to go back to the original */
+function saveEdit(k,ch){
+  if(k.startsWith('p|')){const L=getPend(),p=L.find(x=>'p|'+x.title.toLowerCase()+'|'+x.start===k);if(!p||!ch)return;
     if(ch.del)L.splice(L.indexOf(p),1);else{p.title=ch.title;p.start=ch.start;p.end=ch.end;p.tz=ch.startTz;p.loc=ch.to}setPend(L);return}
-  const E=getEdits();if(ch===null)delete E[k];else E[k]=ch;setEdits(E);applyEdits()}
+  const E=getEdits();E[k]=ch?{...ch,trip:CUR?CUR.name:''}:null;setEdits(E);applyEdits()}
+const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});if(!r.ok)throw new Error('Google answered '+r.status);return r.json()};
+/* the shared list of edits, read through the live-refresh script */
+async function fetchShared(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key||!navigator.onLine)return false;
+  const j=await post(url,{key,action:'list'});if(!j.ok)throw new Error(j.error||'script error');SHARED=j.edits||{};await kvSet('shared',SHARED);return true}
+let sending=false;
+async function sendEdits(){if(sending)return 'busy';const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key)return 'nolive';
+  const E=getEdits(),ks=Object.keys(E);if(!ks.length)return 'none';if(!navigator.onLine)return 'offline';
+  sending=true;let err='';
+  for(const k of ks){const e=E[k];
+    try{const j=await post(url,e===null?{key,action:'undo',k}:{key,action:'save',k,trip:e.trip||'',edit:Object.fromEntries(Object.entries(e).filter(([x])=>x!=='trip'))});
+      if(!j.ok)throw new Error(j.error||'script error');
+      if(e===null)delete SHARED[k];else SHARED[k]=E[k];const L=getEdits();delete L[k];setEdits(L)}
+    catch(x){err=x.message&&!/fetch/i.test(x.message)?x.message:'couldn’t reach Google';break}}
+  await kvSet('shared',SHARED);sending=false;applyEdits();return err?'error:'+err:'sent'}
+async function afterSave(w){const y=scrollY;route();scrollTo(0,y);toast(w+'…',8000);const r=await sendEdits();
+  toast(r==='sent'?w+' for both of you':r==='nolive'?w+' on this phone only. Turn on live refresh in Trips › Settings to share with Mickey':r==='offline'?w+'. Mickey will see it once you’re back online':r.startsWith('error:')?w+' on this phone. Not shared yet: '+r.slice(6):w,r==='sent'?2500:5000)}
+async function syncEdits(){try{await sendEdits();await fetchShared();applyEdits();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}catch(e){}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){e.preventDefault();openEdit(b.dataset.edit);return}
   const d=e.target.closest('[data-del]');if(d){const f=d.closest('form');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Tap again to delete';return}
-    saveEdit(f.dataset.k,{del:true});closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Deleted on this phone');return}
-  const u=e.target.closest('[data-undo]');if(u){saveEdit(u.closest('form').dataset.k,null);closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Back to the original')}});
+    saveEdit(f.dataset.k,{del:true});closeSheet();afterSave('Deleted');return}
+  const u=e.target.closest('[data-undo]');if(u){saveEdit(u.closest('form').dataset.k,null);closeSheet();afterSave('Back to the original')}});
 document.addEventListener('submit',e=>{if(e.target.id!=='editForm')return;e.preventDefault();const k=e.target.dataset.k,i=findItem(k);if(!i)return;const v=id=>{const x=$(id);return x?x.value.trim():null};
-  const st=v('eST'),et=v('eET'),sd=v('eSD'),ed=v('eED')||sd,stz=v('eSTz')||'';
+  const st=v('eST'),et=v('eET'),sd=v('eSD'),ed=v('eED')||sd,stz=v('eSTz')||'';if(!sd)return;
   const ch={title:v('eTitle'),start:sd+(st?' '+st:''),end:ed?ed+(et?' '+et:''):'',startTz:stz,endTz:$('eETz')?v('eETz')||stz:(i.type==='hotel'?i.endTz||stz:stz)};
-  if(!sd)return;
-  if(!ch.title||!ch.start)return;if(ch.end&&toUtc(ch.end,ch.endTz)<toUtc(ch.start,ch.startTz)){toast('It ends before it starts',2500);return}
+  if(!ch.title)return;if(ch.end&&toUtc(ch.end,ch.endTz)<toUtc(ch.start,ch.startTz)){toast('It ends before it starts',2500);return}
   if($('eFrom'))ch.from=v('eFrom');if(i.type==='hotel'&&!i.to&&i.from)ch.from=v('eTo');else ch.to=v('eTo');if($('eDet'))ch.details=v('eDet');
-  if(i._orig)for(const f of FIELDS)if(f in i._orig&&!(f in ch))ch[f]=i[f];
-  saveEdit(k,ch);closeSheet();const y=scrollY;route();scrollTo(0,y);toast('Saved on this phone')});
+  saveEdit(k,ch);closeSheet();afterSave('Saved')});
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
@@ -625,7 +644,7 @@ async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liv
   const L={at:Date.now(),from,to,events:j.events||[],items:j.items||[]};await kvSet('live',L);return L}
 let liveBusy=false,liveLast=0;
 async function liveQuiet(){if(liveBusy||!navigator.onLine||Date.now()-liveLast<3e5)return;liveBusy=true;
-  try{const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
+  try{await fetchShared().catch(()=>{});const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
 function syncLabel(){if(!DATA)return;const f=ms=>{const g=new Date(ms),same=ymd(g)===today();return (same?'':g.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', ')+g.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
   $('sync').textContent=DATA.liveAt?'Live '+f(DATA.liveAt):(navigator.onLine?'Synced ':'Offline · synced ')+f(Date.parse(DATA.generated))}
 function liveSettings(){return `<details class="more" id="liveSet"><summary>Settings: live refresh from Google</summary><form class="addform card" id="liveForm">
@@ -667,7 +686,7 @@ $('refresh').addEventListener('click',refreshAll);
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
-  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();liveQuiet()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();kvGet('shared').then(x=>{SHARED=x||{};applyEdits();route();syncEdits().then(liveQuiet)})}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
 
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
@@ -699,8 +718,8 @@ document.addEventListener('click',e=>{const dc=e.target.closest('[data-doc]');if
   const d=e.target.closest('[data-day]');if(d){tripMode='list';route();const el=document.getElementById('d-'+d.dataset.day);if(el)el.scrollIntoView({block:'start'});}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
 addEventListener('hashchange',route);
-addEventListener('online',()=>{if(KEY)loadData().then(route).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(()=>{route();liveQuiet()}).catch(()=>{})});
+addEventListener('online',()=>{if(KEY)loadData().then(()=>{route();syncEdits()}).catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(()=>{route();syncEdits();liveQuiet()}).catch(()=>{})});
 setInterval(()=>{if(DATA&&!document.hidden&&(location.hash||'#today')==='#today')renderToday()},60000);
 if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
 navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
