@@ -14,3 +14,9 @@ The repository is public, so all trip data is locked:
 4. Commit only `data.enc.json` and push. Phones pick it up next time they're online.
 
 Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new app.
+
+## Documents (boarding passes, e-tickets, vouchers)
+- Lock a file with `node adddoc.js <file>` inside `tools/`: it writes `docs/<id>.enc.json` and prints the id. Never commit the original file.
+- Record it in the travel sheet's Items row, column N ("Docs saved"), as `id|Name|mime`; several are separated by `; `. A document not tied to a booking gets its own Items row.
+- Name boarding passes "Boarding pass …" so the app ticks them off. The app keeps every document on the phone for offline use.
+- Evan and Mickey forward documents to Evan's Gmail with "Trips" in the subject.

@@ -134,6 +134,16 @@ main{padding:18px 0 8px}
 .cal .ic{display:flex;gap:2px;flex-wrap:wrap;margin-top:auto}.cal .ic svg{width:14px;height:14px}
 .cal .fam{font-size:10px;color:var(--fam);font-weight:700}
 .cal .mv{display:flex;align-items:center;gap:2px;font-size:10px;color:var(--dim)}.cal .mv i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.doc{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer;font-weight:600;font-size:14px;color:var(--ink)}
+.doc svg{width:18px;height:18px;color:var(--red);flex:none}
+.doc.missing{border-style:dashed;background:none;color:var(--dim);font-weight:500;cursor:default}
+.viewer{position:fixed;inset:0;background:#000c;z-index:20;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.viewer .vh{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--card);color:var(--ink)}
+.viewer .vh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer .vb{flex:1;overflow:auto;background:#fff;-webkit-overflow-scrolling:touch}
+.viewer iframe{width:100%;height:100%;border:0}.viewer img{max-width:100%;display:block;margin:0 auto}
+.dlist .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .legend2{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:13px}.legend2 span{display:inline-flex;align-items:center;gap:6px}.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .place{margin-left:auto;font-weight:650;font-size:15px;display:flex;gap:6px;align-items:center}
 .place svg{width:16px;height:16px;color:var(--red);flex:none}
@@ -245,6 +255,10 @@ function when(i){if(i.type==='event'&&hasTime(i.start))return `${hm(i.start)}${h
   const a=hasTime(i.start)?`${hm(i.start)} ${city(i.startTz)}`:'';const b=hasTime(i.end)?`${i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':''}${hm(i.end)} ${city(i.endTz)}`:'';
   if(i.type==='hotel')return `Check in ${short(i.start)}${a?' from '+hm(i.start):''} · out ${short(i.end)}${b?' by '+hm(i.end):''}`;
   return a&&b?`${a} → ${b}`:a||b}
+const DOC='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2h9l5 5v15H6zm8 1.5V8h4.5zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>';
+const docBtns=i=>{const d=(i.docs||[]).map(x=>`<button class="doc" type="button" data-doc="${esc(x.id)}" data-name="${esc(x.name)}" data-mime="${esc(x.mime)}">${DOC}${esc(x.name)}</button>`);
+  if(i.type==='flight'&&!(i.docs||[]).some(x=>/boarding/i.test(x.name)))d.push(`<span class="doc missing">${DOC}Boarding pass: not added yet</span>`);
+  return d.length?`<div class="docs">${d.join('')}</div>`:''};
 const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
 function itemCard(i){if(i.type==='reminder')return `<div class="rem">${ICON.reminder}<span>${esc(i.title)}</span></div>`;
   const isF=i.type==='flight'&&(i.from||i.to);
@@ -253,13 +267,13 @@ function itemCard(i){if(i.type==='reminder')return `<div class="rem">${ICON.remi
     :`<div class="when">${esc(when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
   const more=i.details?(i.type==='note'?`<div class="det">${esc(i.details)}</div>`:`<details><summary>Details</summary><div class="det">${esc(i.details)}</div></details>`):'';
-  return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${more}${foot}</div>`}
+  return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${more}${foot}${docBtns(i)}</div>`}
 const code=s=>{const m=String(s||'').match(/\(([A-Z]{3})\)/);return m?m[1]:(String(s||'').split(/[ ,(]/)[0]||'').slice(0,12)};
 function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
   return `<article class="pass"><div class="head"><span>${esc(tr.name)}</span><span>${esc(isF?dayName(i.start):'Hotel')}</span></div>
   ${isF?`<div class="body"><div><div class="code">${esc(code(i.from))}</div><div class="place">${esc(i.from)}</div><div class="t">${esc(hm(i.start)||'—')}</div></div><div class="arrow">→</div><div class="r"><div class="code">${esc(code(i.to))}</div><div class="place">${esc(i.to)}</div><div class="t">${esc(hm(i.end)||'—')}</div></div></div>`
   :`<div style="padding:16px"><div class="big" style="font-size:26px">${esc(i.title)}</div><div class="dim">${esc(i.to||i.from)}</div><div class="t" style="margin-top:6px">${esc(when(i))}</div></div>`}
-  <div class="perf"></div><div class="stub"><div><div class="small dim">${esc(isF?i.title:'Booking')}</div>${ms?`<div class="count">${esc(until(ms))}</div>`:''}</div>${refBtn(i.ref)}</div></article>`}
+  <div class="perf"></div><div class="stub"><div><div class="small dim">${esc(isF?i.title:'Booking')}</div>${ms?`<div class="count">${esc(until(ms))}</div>`:''}</div>${refBtn(i.ref)}</div>${docBtns(i)?`<div style="padding:0 16px 14px">${docBtns(i)}</div>`:''}</article>`}
 
 /* ---------- views ---------- */
 function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
@@ -306,6 +320,11 @@ function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col
   h+='</div>';
   return `<div class="legend2">${Object.entries(col).map(([c,v])=>`<span><i style="background:${v}"></i>${esc(c)}</span>`).join('')}</div>${h}<p class="small dim">Colour shows where you sleep that night. Tap a day to see it in the list.</p>`}
 let tripMode='list';
+function tripDocs(t){const all=[];for(const i of t.items)for(const d of (i.docs||[]))all.push({...d,item:i});
+  const flights=t.items.filter(i=>i.type==='flight'&&!(i.docs||[]).some(x=>/boarding/i.test(x.name))).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+  return `<h2 style="margin-top:26px">Documents</h2><div class="dlist">${all.map(d=>`<button class="row doc-row" type="button" data-doc="${esc(d.id)}" data-name="${esc(d.name)}" data-mime="${esc(d.mime)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="display:flex;gap:10px;align-items:center"><span class="doc" style="border:0;background:none;padding:0;min-height:0">${DOC}</span><span><b>${esc(d.name)}</b><br><span class="small dim">${esc(d.item.title)} · ${esc(short(d.item.start))}</span></span></span><span class="dim">›</span></button>`).join('')||'<p class="empty">No documents yet.</p>'}
+  ${flights.length?`<div class="card small"><b>Boarding passes still to add</b><br>${flights.map(f=>esc(f.title)+' · '+esc(short(f.start))).join('<br>')}</div>`:''}
+  <p class="small dim">To add a boarding pass, e-ticket or voucher, forward the email or PDF to Evan with “Trips” in the subject, and Claude adds it here, ready offline.</p></div>`}
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
@@ -328,6 +347,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
+  ${tripDocs(t)}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
   ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
 function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip'].includes(v))v='today';
@@ -337,13 +357,29 @@ function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
-  try{await loadData();$('tabs').hidden=false;route()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+  try{await loadData();$('tabs').hidden=false;route();prefetchDocs()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
 
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
   catch(err){$('lockMsg').textContent=navigator.onLine?'That passcode didn’t work.':'You need to be online the first time you unlock.'}});
-let tt;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
-document.addEventListener('click',e=>{const m=e.target.closest('[data-mode]');if(m){tripMode=m.dataset.mode;const y=scrollY;route();scrollTo(0,y);return}
+let viewURL=null;
+async function openDoc(id,name,mime){toast('Opening…');
+  try{const r=await fetch('docs/'+id+'.enc.json');if(!r.ok)throw 0;const buf=await openSealed(await r.json());
+    if(viewURL)URL.revokeObjectURL(viewURL);const blob=new Blob([buf],{type:mime});viewURL=URL.createObjectURL(blob);
+    const v=document.createElement('div');v.className='viewer';v.setAttribute('role','dialog');v.setAttribute('aria-label',name);
+    v.innerHTML=`<div class="vh"><b>${esc(name)}</b><span style="display:flex;gap:6px;flex:none"><button class="btn" type="button" data-share>Save</button><a class="btn" href="${viewURL}" target="_blank" rel="noopener">Full screen</a><button class="btn pri" type="button" data-close>Close</button></span></div><div class="vb">${/^image\//.test(mime)?`<img src="${viewURL}" alt="${esc(name)}">`:`<iframe src="${viewURL}" title="${esc(name)}"></iframe>`}</div>`;
+    document.body.appendChild(v);
+    v.querySelector('[data-close]').onclick=()=>v.remove();
+    v.querySelector('[data-share]').onclick=async()=>{const ext=mime==='application/pdf'?'.pdf':mime.startsWith('image/')?'.'+mime.split('/')[1]:'';const f=new File([blob],name.replace(/[^\w\- ]+/g,'')+ext,{type:mime});
+      try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:name});else window.open(viewURL,'_blank')}catch(e){}};
+    toast('')}
+  catch(e){toast(navigator.onLine?'Couldn’t open that document':'Open it once while online to keep it offline')}}
+/* keep every document on the phone for offline use */
+function prefetchDocs(){if(!DATA)return;const ids=new Set();for(const t of DATA.trips)for(const i of t.items)for(const d of (i.docs||[]))ids.add(d.id);
+  for(const id of ids)fetch('docs/'+id+'.enc.json').catch(()=>{})}
+let tt;function toast(s){const t=$('toast');if(!s){t.classList.remove('on');return}t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
+document.addEventListener('click',e=>{const dc=e.target.closest('[data-doc]');if(dc){openDoc(dc.dataset.doc,dc.dataset.name,dc.dataset.mime);return}
+  const m=e.target.closest('[data-mode]');if(m){tripMode=m.dataset.mode;const y=scrollY;route();scrollTo(0,y);return}
   const d=e.target.closest('[data-day]');if(d){tripMode='list';route();const el=document.getElementById('d-'+d.dataset.day);if(el)el.scrollIntoView({block:'start'});}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
 addEventListener('hashchange',route);

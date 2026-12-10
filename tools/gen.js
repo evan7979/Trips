@@ -12,7 +12,7 @@ const out={generated:new Date().toISOString(),rates:cfg.rates,bands:cfg.bands,al
 for(const tr of S.trips){
   const ev=cal.find(e=>e.id===tr.id);
   const notes=(tr.desc.split('\\n').filter(l=>l.trim()&&!/^\\s*(Trip|Days|Budget|Where):/i.test(l))).join('\\n');
-  const its=items.filter(r=>r[0]===tr.name).map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:num(r[11])}));
+  const its=items.filter(r=>r[0]===tr.name).map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:num(r[11]),docs:String(r[13]||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[id,name,mime]=x.split('|');return {id,name:name||'Document',mime:mime||'application/pdf'}})}));
   const ground=[];let cardBook=0;
   for(const t of txs){const v=resolve(t);if((v.line!=='travel'&&v.line!=='ptrip')||v.trip!==tr.name)continue;
     if(v.ground)ground.push({d:t.date,what:t.desc,amt:Math.round(t.amt*100)/100});else cardBook+=t.amt}
@@ -26,8 +26,8 @@ for(const tr of S.trips){
     const st=allDay?e.start.date:local(e.start.dateTime,tz),en=allDay?ymd(addDays(pd(e.end.date),-1)):local(e.end.dateTime,e.end.timeZone||tz);
     const d0=st.slice(0,10);if(d0<tr.start||d0>tr.end)continue;
     if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
-    if(its.some(i=>i.type==='hotel'&&i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
-    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0});}
+    if(its.some(i=>i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
+    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[]});}
   // Where we are: "Where: YYYY-MM-DD to YYYY-MM-DD Place" lines in the trip event
   const where={};for(const x of tr.desc.matchAll(/^\\s*Where:\\s*(\\d{4}-\\d\\d-\\d\\d)\\s*to\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(.+)$/gim)){for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim()}
   const lg=cfg.legs[tr.name];
