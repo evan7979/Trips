@@ -11,7 +11,7 @@ const txs=allTx();
 const out={generated:new Date().toISOString(),rates:cfg.rates,bands:cfg.bands,allowance:cfg.allowance,trips:[]};
 for(const tr of S.trips){
   const ev=cal.find(e=>e.id===tr.id);
-  const notes=(tr.desc.split('\\n').filter(l=>l.trim()&&!/^\\s*(Trip|Days|Budget):/i.test(l))).join('\\n');
+  const notes=(tr.desc.split('\\n').filter(l=>l.trim()&&!/^\\s*(Trip|Days|Budget|Where):/i.test(l))).join('\\n');
   const its=items.filter(r=>r[0]===tr.name).map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:num(r[11])}));
   const ground=[];let cardBook=0;
   for(const t of txs){const v=resolve(t);if((v.line!=='travel'&&v.line!=='ptrip')||v.trip!==tr.name)continue;
@@ -28,9 +28,11 @@ for(const tr of S.trips){
     if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
     if(its.some(i=>i.type==='hotel'&&i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
     its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0});}
+  // Where we are: "Where: YYYY-MM-DD to YYYY-MM-DD Place" lines in the trip event
+  const where={};for(const x of tr.desc.matchAll(/^\\s*Where:\\s*(\\d{4}-\\d\\d-\\d\\d)\\s*to\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(.+)$/gim)){for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim()}
   const lg=cfg.legs[tr.name];
   out.trips.push({id:tr.id,name:tr.name,title:(ev.summary||tr.name).replace(/^✈\\s*/,''),start:tr.start,end:tr.end,days:tr.days,
-    counted:tr.on,personal:tr.personal,notes,legs:lg?{...lg,known:true}:{l:0,m:0,s:0,known:false},items:its,ground,cardBook:Math.round(cardBook*100)/100});
+    counted:tr.on,personal:tr.personal,notes,where,legs:lg?{...lg,known:true}:{l:0,m:0,s:0,known:false},items:its,ground,cardBook:Math.round(cardBook*100)/100});
 }
 fs.writeFileSync('data.json',JSON.stringify(out));
 console.log(out.trips.map(t=>t.name+': '+t.items.length+' items, '+t.ground.length+' card lines').join('\\n'));

@@ -119,6 +119,11 @@ main{padding:18px 0 8px}
 .item.event .ico{color:#2e7d5b}
 .rem{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--dim);padding:6px 4px;margin:0 0 6px}.rem .ico{color:var(--dim);width:18px;height:18px}
 .free{font-size:14px;color:var(--dim);padding:2px 4px 6px}
+.place{margin-left:auto;font-weight:650;font-size:15px;display:flex;gap:6px;align-items:center}
+.place svg{width:16px;height:16px;color:var(--red);flex:none}
+.route{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0;font-size:15px;font-weight:600}
+.route span{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 10px}.route i{color:var(--dim);font-style:normal}
+.where{font-size:20px;font-weight:650;margin:2px 0 12px;display:flex;gap:8px;align-items:center}.where svg{width:20px;height:20px;color:var(--red)}
 .day h3{font-size:16px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 8px}
 .item .ttl{font-weight:650;display:flex;gap:8px;align-items:center}
@@ -159,7 +164,8 @@ const money=(n,d=0)=>(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{maxi
 const dayName=s=>pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const nice=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 const short=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-const city=tz=>tz?tz.split('/').pop().replace(/_/g,' '):'';
+const ZONE={'Europe/London':'UK time','Europe/Madrid':'Spain time','Europe/Paris':'France time','Europe/Vienna':'Austria time','Europe/Amsterdam':'Netherlands time','Europe/Berlin':'Germany time','Europe/Lisbon':'Portugal time','America/Los_Angeles':'LA time','America/New_York':'New York time'};
+const city=tz=>tz?(ZONE[tz]||tz.split('/').pop().replace(/_/g,' ')+' time'):'';
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let DATA=null,KEY=null;
 const today=()=>ymd(new Date());
@@ -245,7 +251,7 @@ function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type==='f
 function renderToday(){const d=today();const tr=onTrip(d);let h='';
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
-    h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1><p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
+    h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
     const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
     const todays=tr.items.filter(i=>i.start.slice(0,10)===d&&i.type!=='refund').sort((a,b)=>(a.type==='reminder')-(b.type==='reminder')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
     if(todays.length&&!(todays.length===1&&nx&&todays[0]===nx.i))h+=`<p class="sec">Today</p>`+todays.map(itemCard).join('');
@@ -263,6 +269,14 @@ function tripRow(t){const m=tripMoney(t),left=m.total-m.net,[name,where]=splitTi
   <div class="small dim">${where?esc(where)+' · ':''}${esc(short(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days</div>${t.counted?`<div class="bar ${left<0?'over':''}"><span style="width:${w}%"></span></div>`:''}</a>`}
 function renderTrips(){const d=today();const now=DATA.trips.filter(t=>t.start<=d&&t.end>=d),up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start)),past=DATA.trips.filter(t=>t.end<d).sort((a,b)=>b.start.localeCompare(a.start));
   $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}`}
+/* where we are each day: the trip's Where lines, else the flight route that day */
+const cityOf=x=>String(x||'').replace(/\([A-Z]{3}\)/g,'').replace(/\bT\d\b/g,'').replace(/\b(Heathrow|Gatwick|Stansted|Luton|Charles de Gaulle|Schiphol|Airport)\b/gi,'').replace(/\s+/g,' ').trim();
+function placeOn(t,d){const fl=t.items.filter(i=>i.type==='flight'&&i.start.slice(0,10)===d).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+  if(fl.length){const chain=[cityOf(fl[0].from)];for(const f of fl){const c=cityOf(f.to);if(c&&c!==chain[chain.length-1])chain.push(c)}return chain.filter(Boolean).join(' → ')}
+  return (t.where||{})[d]||''}
+function tripRoute(t){const seq=[];for(const x of t.days){const p=placeOn(t,x.d);for(const c of p.split(' → '))if(c&&seq[seq.length-1]!==c)seq.push(c)}
+  /* drop a stop that is just passed through on the way back (A → B → A becomes A → B) */
+  for(let i=seq.length-2;i>=1;i--)if(seq[i-1]===seq[i+1])seq.splice(i,2);return seq}
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
@@ -274,11 +288,11 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   const rank=i=>({flight:0,hotel:1,event:2,note:3,reminder:4})[i.type]??3;
   for(const k in byDay)byDay[k].sort((a,b)=>(rank(a)===4)-(rank(b)===4)||(a.type==='note')-(b.type==='note')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
   const keys=[...new Set([...t.days.map(x=>x.d),...Object.keys(byDay)])].sort();
-  const it=keys.map(k=>`<div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]?`<span class="chip ${types[k]==='family'?'f':'n'}">${types[k]==='family'?'Family':'Normal'} day</span>`:''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}</div>${byDay[k]?byDay[k].map(itemCard).join(''):'<div class="free">Nothing planned</div>'}`).join('');
+  const it=keys.map(k=>`<div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]?`<span class="chip ${types[k]==='family'?'f':'n'}">${types[k]==='family'?'Family':'Normal'} day</span>`:''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:''}</div>${byDay[k]?byDay[k].map(itemCard).join(''):'<div class="free">Nothing planned</div>'}`).join('');
   const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
   $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a>
-  <div class="thead"><h1>${esc(name)}</h1>${where?`<div class="sub">${esc(where)}</div>`:''}<p class="dim" style="margin:6px 0 0">${esc(nice(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days</p></div>
+  <div class="thead"><h1>${esc(name)}</h1>${where?`<div class="sub">${esc(where)}</div>`:''}<p class="dim" style="margin:6px 0 0">${esc(nice(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days</p>${tripRoute(t).length>1?`<div class="route">${tripRoute(t).map(c=>`<span>${esc(c)}</span>`).join('<i>→</i>')}</div>`:''}</div>
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
