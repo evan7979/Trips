@@ -1,6 +1,6 @@
 # Trips app (Evan and Mickey)
 
-A static, offline web app on GitHub Pages: https://evan7979.github.io/trips/
+A static, offline web app on GitHub Pages: https://evan7979.github.io/Trips/
 
 The repository is public, so all trip data is locked:
 - `data.enc.json` holds the trip data, sealed with the public key in `tools/pub.jwk.json` (RSA-OAEP wrapping an AES-GCM key).
