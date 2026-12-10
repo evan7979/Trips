@@ -12,7 +12,7 @@ const out={generated:new Date().toISOString(),rates:cfg.rates,bands:cfg.bands,al
 for(const tr of S.trips){
   const ev=cal.find(e=>e.id===tr.id);
   const notes=(tr.desc.split('\\n').filter(l=>l.trim()&&!/^\\s*(Trip|Days|Budget|Where):/i.test(l))).join('\\n');
-  const its=items.filter(r=>r[0]===tr.name).map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:num(r[11]),docs:String(r[13]||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[id,name,mime]=x.split('|');return {id,name:name||'Document',mime:mime||'application/pdf'}})}));
+  const its=items.filter(r=>r[0]===tr.name&&r[1]!=='hidden').map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:num(r[11]),docs:String(r[13]||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[id,name,mime]=x.split('|');return {id,name:name||'Document',mime:mime||'application/pdf'}})}));
   const ground=[];let cardBook=0;
   for(const t of txs){const v=resolve(t);if((v.line!=='travel'&&v.line!=='ptrip')||v.trip!==tr.name)continue;
     if(v.ground)ground.push({d:t.date,what:t.desc,amt:Math.round(t.amt*100)/100});else cardBook+=t.amt}
