@@ -1,0 +1,16 @@
+# Trips app (Evan and Mickey)
+
+A static, offline web app on GitHub Pages: https://evan7979.github.io/trips/
+
+The repository is public, so all trip data is locked:
+- `data.enc.json` holds the trip data, sealed with the public key in `tools/pub.jwk.json` (RSA-OAEP wrapping an AES-GCM key).
+- `keybox.json` holds the private key, locked with the shared passcode (PBKDF2). The passcode is never stored anywhere in this repo or in Claude's memory: only Evan and Mickey know it.
+- Never commit unlocked data (`data.json`), bank exports or anything listed in `.gitignore`.
+
+## Updating the trip data
+1. Read the "ER & MD Travel" Google Sheet (Items and Trip budgets tabs), the trip events in Google Calendar ("Trip:" in the description) and the money plan's card transactions.
+2. Put them in `tools/` as `items.json`, `calendar.json`, `legs.json`, `tx.json`, `sheet.json` (these are gitignored), with `core.js` taken from the money app ("ER & MD Money Plan" artifact) so the budget rules match.
+3. `node tools/gen.js` (run inside `tools/`) writes `data.json`; then `node seal.js data.json ../data.enc.json`.
+4. Commit only `data.enc.json` and push. Phones pick it up next time they're online.
+
+Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new app.

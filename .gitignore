@@ -1,0 +1,8 @@
+# Never commit unlocked trip data or bank exports
+tools/data.json
+tools/*.raw.json
+tools/tx.json
+tools/sheet.json
+tools/items.json
+tools/calendar.json
+tools/legs.json

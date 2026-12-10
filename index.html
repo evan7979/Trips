@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Trips</title>
+<meta name="claude:search" content="A private travel app for two people, like a pocket boarding pass: today's plan, flights and hotels with booking codes in local times, and each trip's budget for days and flights. It installs to the phone's home screen and works offline.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d3c8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trips">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* VOICE  calm and exact, like a good boarding pass: the next thing you need, large, nothing else
+   IDEA   the boarding pass and the departure board: big local times, codes you can read at a desk
+   PICTURE the "next up" card on Today: a pass with a perforation, from → to, times, the code
+   COLOUR paper white, ink, one deep airline blue, one signal red for "over" and the stub; dark is the same at night
+   TYPE   system UI sans with tabular figures; four sizes */
+:root{color-scheme:light;--bg:#f6f4ef;--card:#ffffff;--ink:#14161a;--dim:#61656e;--line:#e3dfd6;--blue:#1d3c8f;--blueBg:#1d3c8f;--red:#c8402a;--ok:#1f7a4d;--fam:#8a5a12;--tabOn:#eef2fb}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1216;--card:#181c22;--ink:#ece9e2;--dim:#9aa0aa;--line:#2a3039;--blue:#8fb0ff;--blueBg:#22356b;--red:#ff8a73;--ok:#6fd39c;--fam:#e6b65c;--tabOn:#1b2335}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1216;--card:#181c22;--ink:#ece9e2;--dim:#9aa0aa;--line:#2a3039;--blue:#8fb0ff;--blueBg:#22356b;--red:#ff8a73;--ok:#6fd39c;--fam:#e6b65c;--tabOn:#1b2335}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:34px;letter-spacing:-.02em}h2{font-size:22px}h3{font-size:17px}
+.small{font-size:13px}.dim{color:var(--dim)}.ok{color:var(--ok)}.bad{color:var(--red)}
+button{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--blueBg);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 16px}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:700;font-size:17px;letter-spacing:.01em;display:flex;gap:8px;align-items:center}
+.sync{font-size:13px;opacity:.85;text-align:right}
+</style>
+<header class="top"><div class="wrap"><div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Trips</div><div class="sync" id="sync">Loading…</div></div></header>
+
+<style>
+main{padding:18px 0 8px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+.label{font-size:13px;color:var(--dim)}
+.big{font-size:clamp(30px,9vw,44px);font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.empty{color:var(--dim);padding:8px 0}
+.err{color:var(--red)}
+/* the pass */
+.pass{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin:0 0 14px;box-shadow:0 1px 0 var(--line)}
+.pass .head{background:var(--blueBg);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.pass .body{padding:16px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px 12px;align-items:end}
+.pass .code{font-size:clamp(30px,10vw,46px);font-weight:750;letter-spacing:-.01em;line-height:1}
+.pass .place{font-size:13px;color:var(--dim)}
+.pass .t{font-size:20px;font-weight:650}
+.pass .arrow{align-self:center;color:var(--dim);padding-bottom:18px}
+.pass .r{text-align:right}
+.perf{height:0;border-top:2px dashed var(--line);margin:0 16px;position:relative}
+.pass .stub{padding:12px 16px 14px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.ref{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:none;cursor:pointer;min-height:44px}
+.ref b{font-size:18px;letter-spacing:.06em}
+.ref:focus-visible,.tab:focus-visible,.row:focus-visible,.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.count{font-weight:700;color:var(--blue)}
+</style>
+<main class="wrap">
+
+<section class="view" id="v-lock">
+  <div class="card" style="margin-top:8px">
+    <h2>Unlock your trips</h2>
+    <p class="dim">Type the passcode once on this phone. Afterwards the app opens straight away, even offline.</p>
+    <form id="lockForm" autocomplete="off">
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode" style="width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:48px">
+      <button class="btn pri" type="submit" style="margin-top:10px;width:100%">Unlock</button>
+      <p id="lockMsg" class="small" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<style>
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--blueBg);border-color:var(--blueBg);color:#fff}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.chip.n{color:var(--blue)}.chip.f{color:var(--fam)}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kv .v{font-size:22px;font-weight:700}
+@media(max-width:420px){.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.bar span{display:block;height:100%;background:var(--ok)}
+.bar.over span{background:var(--red)}
+</style>
+<section class="view" id="v-today"><div id="today"></div></section>
+
+<style>
+.row{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 10px;cursor:pointer;text-decoration:none;color:inherit}
+.row .top2{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.sec{margin:20px 0 10px;font-size:13px;color:var(--dim);font-weight:600}
+</style>
+<section class="view" id="v-trips"><div id="trips"></div></section>
+
+<style>
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--blue);text-decoration:none;font-weight:600;min-height:44px}
+.day{margin:18px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.day h3{font-size:16px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 8px}
+.item .ttl{font-weight:650;display:flex;gap:8px;align-items:center}
+.item .when{font-size:15px;margin-top:2px}
+.item .det{font-size:14px;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
+.ico{width:20px;height:20px;flex:none;color:var(--blue)}
+details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}td.n{text-align:right;white-space:nowrap}
+</style>
+<section class="view" id="v-trip"><div id="trip"></div></section>
+
+</main>
+
+<style>
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tab{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--dim);font-size:12px;font-weight:600;padding:6px;border-radius:12px;min-height:48px}
+.tab.on{color:var(--blue);background:var(--tabOn)}
+.tab svg{width:22px;height:22px}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+<nav class="tabs" id="tabs" hidden>
+  <a class="tab" href="#today" data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1.5 3h-3zm0 20-1.5-3h3zM2 12l3-1.5v3zm20 0-3 1.5v-3z"/></svg>Today</a>
+  <a class="tab" href="#trips" data-v="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Trips</a>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=s.slice(0,10).split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const money=(n,d=0)=>(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
+const dayName=s=>pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const nice=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const short=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const city=tz=>tz?tz.split('/').pop().replace(/_/g,' '):'';
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let DATA=null,KEY=null;
+const today=()=>ymd(new Date());
+
+/* ---------- local times in a named zone ---------- */
+function tzOffset(ms,tz){const p={};for(const x of new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(ms)))p[x.type]=x.value;
+  return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour%24,+p.minute,+p.second)-ms}
+function toUtc(s,tz){if(!s)return null;const m=s.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/);if(!m)return null;
+  const g=Date.UTC(+m[1],+m[2]-1,+m[3],m[4]?+m[4]:0,m[5]?+m[5]:0);if(!tz)return g;try{const o1=tzOffset(g,tz);const o2=tzOffset(g-o1,tz);return g-o2}catch(e){return g}}
+const hasTime=s=>/\d\d:\d\d/.test(s||'');
+const hm=s=>(s||'').slice(11,16);
+function until(ms){const d=ms-Date.now();if(d<=0)return 'now';const m=Math.round(d/6e4),h=Math.floor(m/60),dd=Math.floor(h/24);
+  if(dd>=2)return 'in '+dd+' days';if(h>=1)return 'in '+h+' h '+(m%60)+' min';return 'in '+m+' min'}
+
+/* ---------- unlocking: the passcode opens the private key, kept on this phone ---------- */
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('trips',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function kvGet(k){try{const db=await idb();return await new Promise(ok=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}}
+async function kvSet(k,v){try{const db=await idb();await new Promise(ok=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+async function unlock(pass){
+  const box=await (await fetch('keybox.json')).json();
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.trim().toLowerCase()),'PBKDF2',false,['deriveKey']);
+  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(box.salt),iterations:box.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pk=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(box.iv)},k,b64(box.key));
+  return crypto.subtle.importKey('pkcs8',pk,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt'])}
+async function openSealed(sealed){
+  const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},KEY,b64(sealed.wk));
+  const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:b64(sealed.iv)},k,b64(sealed.ct))}
+
+async function loadData(){
+  let sealed=null,fromNet=true;
+  try{const r=await fetch('data.enc.json',{cache:'no-store'});if(!r.ok)throw 0;sealed=await r.json()}
+  catch(e){fromNet=false;const c=await caches.match(new URL('data.enc.json',location.href).pathname).catch(()=>null);if(c)sealed=await c.json()}
+  if(!sealed)throw new Error('No trip data on this phone yet. Open the app once while online.');
+  DATA=JSON.parse(new TextDecoder().decode(await openSealed(sealed)));
+  const g=new Date(DATA.generated);
+  $('sync').textContent=(navigator.onLine&&fromNet?'Updated ':'Offline · saved ')+g.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+
+/* ---------- money: same rules as the money app ---------- */
+function tripMoney(tr){const r=DATA.rates,B=DATA.bands;
+  const n=tr.days.filter(x=>x.t==='normal').length,f=tr.days.length-n,dayBudget=n*r.n+f*r.f;
+  const pos=tr.items.filter(i=>i.cost>0),neg=tr.items.filter(i=>i.cost<0);
+  const sum=a=>a.reduce((s,i)=>s+i.cost,0);
+  const flightsBooked=sum(pos.filter(i=>/flight/i.test(i.type))),otherBooked=sum(pos)-flightsBooked,refunds=-sum(neg);
+  const ground=tr.ground.reduce((s,g)=>s+g.amt,0);
+  const book=pos.length?sum(pos):tr.cardBook,flights=pos.length?flightsBooked:tr.cardBook,hotels=pos.length?otherBooked:0;
+  const daysSpent=ground+hotels-refunds,L=tr.legs,flightBudget=L.l*B.l+L.m*B.m+L.s*B.s;
+  return {n,f,dayBudget,ground,hotels,flights,refunds,daysSpent,flightBudget,legsKnown:L.known,total:dayBudget+flightBudget,net:ground+book-refunds}}
+const legText=L=>{if(!L.known)return 'No flight budget set';const p=[];if(L.l)p.push(L.l+' long-haul return'+(L.l>1?'s':''));if(L.m)p.push(L.m+' mid-haul leg'+(L.m>1?'s':''));if(L.s)p.push(L.s+' short-haul leg'+(L.s>1?'s':''));return p.join(' + ')||'No flights'};
+function leftFig(budget,spent,label,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
+  return `<div><div class="label">${esc(label)}</div><div class="v ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} spent of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
+
+/* ---------- items ---------- */
+const ICON={flight:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
+ hotel:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h2v8h7V8h6a3 3 0 0 1 3 3v8h-2v-3H5v3H3zm5 1a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>',
+ refund:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.8-4.3L14 10h6V4l-2.4 2.4A8 8 0 0 0 12 4z"/></svg>',
+ note:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h10l4 4v14H5zm2 6v2h10V9zm0 4v2h10v-2z"/></svg>'};
+function when(i){if(!hasTime(i.start)&&!hasTime(i.end))return i.end&&i.end!==i.start?`${short(i.start)} – ${short(i.end)}`:short(i.start);
+  const a=hasTime(i.start)?`${hm(i.start)} ${city(i.startTz)}`:'';const b=hasTime(i.end)?`${i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':''}${hm(i.end)} ${city(i.endTz)}`:'';
+  if(i.type==='hotel')return `Check in ${short(i.start)}${a?' from '+hm(i.start):''} · out ${short(i.end)}${b?' by '+hm(i.end):''}`;
+  return a&&b?`${a} → ${b}`:a||b}
+const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
+function itemCard(i){return `<div class="item"><div class="ttl">${ICON[i.type]||ICON.note}${esc(i.title)}</div><div class="when">${esc(when(i))}</div>
+  ${i.from||i.to?`<div class="det">${esc([i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}
+  ${i.details?`<div class="det">${esc(i.details)}</div>`:''}
+  ${i.ref||i.cost?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:''}</div>`}
+const code=s=>{const m=String(s||'').match(/\(([A-Z]{3})\)/);return m?m[1]:(String(s||'').split(/[ ,(]/)[0]||'').slice(0,12)};
+function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
+  return `<article class="pass"><div class="head"><span>${esc(tr.name)}</span><span>${esc(isF?dayName(i.start):'Hotel')}</span></div>
+  ${isF?`<div class="body"><div><div class="code">${esc(code(i.from))}</div><div class="place">${esc(i.from)}</div><div class="t">${esc(hm(i.start)||'—')}</div></div><div class="arrow">→</div><div class="r"><div class="code">${esc(code(i.to))}</div><div class="place">${esc(i.to)}</div><div class="t">${esc(hm(i.end)||'—')}</div></div></div>`
+  :`<div style="padding:16px"><div class="big" style="font-size:26px">${esc(i.title)}</div><div class="dim">${esc(i.to||i.from)}</div><div class="t" style="margin-top:6px">${esc(when(i))}</div></div>`}
+  <div class="perf"></div><div class="stub"><div><div class="small dim">${esc(isF?i.title:'Booking')}</div>${ms?`<div class="count">${esc(until(ms))}</div>`:''}</div>${refBtn(i.ref)}</div></article>`}
+
+/* ---------- views ---------- */
+function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
+function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type!=='refund'&&i.type!=='note').map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
+function renderToday(){const d=today();const tr=onTrip(d);let h='';
+  if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
+    const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
+    h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1><p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
+    const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
+    const todays=tr.items.filter(i=>i.start.slice(0,10)===d&&i.type!=='refund');
+    if(todays.length&&!(todays.length===1&&nx&&todays[0]===nx.i))h+=`<p class="sec">Today</p>`+todays.map(itemCard).join('');
+    h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div><p class="small dim" style="margin:10px 0 0">Card spending shows once the bank feed catches up, usually a day or two.</p></div>`}
+  else{const up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start));const t=up[0];
+    if(!t)h='<h1>No trips planned</h1><p class="dim">Add one in the money app’s Trips tab.</p>';
+    else{const days=Math.round((pd(t.start)-pd(d))/864e5),m=tripMoney(t);
+      h+=`<p class="label">Next trip</p><h1>${esc(t.title)}</h1><p class="dim" style="margin:4px 0 14px">${esc(nice(t.start))} – ${esc(nice(t.end))} · <span class="count">${days===1?'tomorrow':'in '+days+' days'}</span></p>`;
+      const nx=nextItem(t);if(nx)h+=pass(nx.i,t);
+      h+=`<div class="card"><div class="kv">${leftFig(m.total,m.net,'Trip budget','days + flights')}</div></div>`;
+      h+=`<a class="row" href="#trip-${esc(t.id)}"><div class="top2"><b>See the whole trip</b><span class="dim">›</span></div></a>`}}
+  $('today').innerHTML=h}
+function tripRow(t){const m=tripMoney(t),left=m.total-m.net;
+  return `<a class="row" href="#trip-${esc(t.id)}"><div class="top2"><h3>${esc(t.title)}</h3><span class="small ${t.counted?(left<0?'bad':'ok'):'dim'}">${t.counted?(left<0?money(-left)+' over':money(left)+' left'):'Not counted'}</span></div>
+  <div class="small dim">${esc(short(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days · ${m.n} normal, ${m.f} family</div></a>`}
+function renderTrips(){const d=today();const now=DATA.trips.filter(t=>t.start<=d&&t.end>=d),up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start)),past=DATA.trips.filter(t=>t.end<d).sort((a,b)=>b.start.localeCompare(a.start));
+  $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}`}
+function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.hash='#trips';return}
+  const m=tripMoney(t);const byDay={};
+  for(const i of t.items){if(i.type==='refund')continue;const k=i.start.slice(0,10);(byDay[k]||(byDay[k]=[])).push(i)}
+  for(const k in byDay)byDay[k].sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+  const types=Object.fromEntries(t.days.map(x=>[x.d,x.t]));
+  const keys=[...new Set([...Object.keys(byDay)])].sort();
+  const it=keys.map(k=>`<div class="day"><h3>${esc(dayName(k))}</h3>${types[k]?`<span class="chip ${types[k]==='family'?'f':'n'}">${types[k]==='family'?'Family':'Normal'}</span>`:''}</div>${byDay[k].map(itemCard).join('')}`).join('');
+  const refunds=t.items.filter(i=>i.type==='refund');
+  const g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d));
+  $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a><h1 style="margin-top:4px">${esc(t.title)}</h1><p class="dim" style="margin:4px 0 14px">${esc(nice(t.start))} – ${esc(nice(t.end))} · ${t.days.length} days · ${m.n} normal, ${m.f} family</p>
+  ${t.counted?`<div class="card"><div class="kv">${leftFig(m.total,m.net,'Trip budget','')}${leftFig(m.dayBudget,m.daysSpent,'Days',(m.hotels?money(m.hotels)+' hotels':'')+(m.refunds?(m.hotels?', ':'')+money(m.refunds)+' paid back':''))}${m.legsKnown?leftFig(m.flightBudget,m.flights,'Flights',legText(t.legs)):`<div><div class="label">Flights</div><div class="v">${money(m.flights)}</div><div class="small dim">No flight budget set</div></div>`}</div></div>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
+  ${t.notes?`<div class="card small" style="white-space:pre-line">${esc(t.notes)}</div>`:''}
+  <h2 style="margin-top:18px">Itinerary</h2>${it||'<p class="empty">No bookings logged for this trip.</p>'}
+  ${refunds.length?`<p class="sec">Paid back</p>${refunds.map(itemCard).join('')}`:''}
+  ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
+
+function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip'].includes(v))v='today';
+  for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);
+  for(const a of document.querySelectorAll('.tab'))a.classList.toggle('on',a.dataset.v===v||(v==='trip'&&a.dataset.v==='trips'));
+  if(v==='today')renderToday();else if(v==='trips')renderTrips();else renderTrip(h.slice(5));window.scrollTo(0,0)}
+function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
+async function start(){
+  KEY=await kvGet('key');if(!KEY){showLock();return}
+  try{await loadData();$('tabs').hidden=false;route()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+
+$('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
+  try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
+  catch(err){$('lockMsg').textContent=navigator.onLine?'That passcode didn’t work.':'You need to be online the first time you unlock.'}});
+let tt;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
+addEventListener('hashchange',route);
+addEventListener('online',()=>{if(KEY)loadData().then(route).catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(route).catch(()=>{})});
+setInterval(()=>{if(DATA&&!document.hidden&&(location.hash||'#today')==='#today')renderToday()},60000);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+start();
+}
+</script>
+</body>
+</html>
