@@ -1,0 +1,8 @@
+{
+  "checked": "2026-12-10",
+  "about": "Capital One transfer bonuses, checked weekly by a scheduled task. Public offers only: nothing private lives in this file.",
+  "bonuses": [
+    {"program": "qatar", "name": "Qatar Privilege Club", "unit": "Avios", "pct": 15, "ends": "2026-12-14", "note": "Avios can also move from Qatar to British Airways or Iberia. Ends 11:59 pm ET on the 14th.", "source": "https://frequentmiler.com/?p=300321"},
+    {"program": "connectmiles", "name": "Copa ConnectMiles", "unit": "miles", "pct": 30, "ends": "2026-12-31", "note": "Copa's normal rate is 1,000 to 750, so this makes it about 1,000 to 975. Star Alliance seats (United, Lufthansa and more).", "source": "https://awardwallet.com/blog/tag/capital-one-rewards"}
+  ]
+}

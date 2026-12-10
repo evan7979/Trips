@@ -169,6 +169,21 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 4px;bord
 </style>
 <section class="view" id="v-trip"><div id="trip"></div></section>
 
+<style>
+.pts h1{margin-bottom:4px}
+.bonus{background:var(--blueBg);color:#fff;border-radius:16px;padding:14px 16px;margin:0 0 14px}
+.bonus b{font-size:20px}.bonus .small{opacity:.85}
+.res{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+.res .mi{font-size:22px;font-weight:750;text-align:right;white-space:nowrap}
+.res .v{text-align:right;font-weight:650;white-space:nowrap}
+.res .v.great{color:var(--ok)}.res .v.poor{color:var(--red)}
+.res .meta{font-size:13px;color:var(--dim)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--tabOn);color:var(--blue);margin-left:6px}
+.addform .chk{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);font-weight:500}
+.addform .chk input{width:22px;min-height:22px}
+</style>
+<section class="view pts" id="v-points"><div id="points"></div></section>
+
 </main>
 
 <style>
@@ -182,6 +197,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-to
 <nav class="tabs" id="tabs" hidden>
   <a class="tab" href="#today" data-v="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1.5 3h-3zm0 20-1.5-3h3zM2 12l3-1.5v3zm20 0-3 1.5v-3z"/></svg>Today</a>
   <a class="tab" href="#trips" data-v="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Trips</a>
+  <a class="tab" href="#points" data-v="points"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 9.2 8.3 2.3 9l5.2 4.6L6 20.4 12 17l6 3.4-1.5-6.8L21.7 9l-6.9-.7z"/></svg>Points</a>
 </nav>
 <div class="toast" id="toast" role="status"></div>
 
@@ -376,6 +392,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
+  ${t.end>=today()?`<p><a class="btn" href="#points" data-pf="${esc(t.id)}">Find award seats for this trip</a></p>`:''}
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
   ${addForm(t)}
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
@@ -383,10 +400,86 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   ${tripDocs(t)}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
   ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
-function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip'].includes(v))v='today';
+/* ---------- points: award seats from seats.aero, priced in Capital One miles ---------- */
+/* Capital One miles -> partner miles. Only programs seats.aero covers. Checked Dec 2026. */
+const C1={aeroplan:['Air Canada Aeroplan',1],aeromexico:['Aeromexico Club Premier',1],connectmiles:['Copa ConnectMiles',.75],emirates:['Emirates Skywards',.75],etihad:['Etihad Guest',1],finnair:['Finnair Plus',1],flyingblue:['Air France-KLM Flying Blue',1],jetblue:['JetBlue TrueBlue',.6],qantas:['Qantas Frequent Flyer',1],qatar:['Qatar Privilege Club (Avios)',1],singapore:['Singapore KrisFlyer',1],turkish:['Turkish Miles&Smiles',1],virginatlantic:['Virgin Atlantic Flying Club',1]};
+const CAB={Y:'Economy',W:'Premium economy',J:'Business',F:'First'};
+const AP={LAX:[33.94,-118.41],BUR:[34.2,-118.36],LGB:[33.82,-118.15],SNA:[33.68,-117.87],ONT:[34.06,-117.6],SAN:[32.73,-117.19],SFO:[37.62,-122.38],SEA:[47.45,-122.31],LAS:[36.08,-115.15],PHX:[33.43,-112.01],DEN:[39.86,-104.67],DFW:[32.9,-97.04],ORD:[41.98,-87.9],ATL:[33.64,-84.43],MCO:[28.43,-81.31],MIA:[25.79,-80.29],JFK:[40.64,-73.78],EWR:[40.69,-74.17],BOS:[42.36,-71.01],IAD:[38.95,-77.46],YYZ:[43.68,-79.63],YVR:[49.19,-123.18],YUL:[45.47,-73.74],MEX:[19.44,-99.07],CUN:[21.04,-86.87],HNL:[21.32,-157.92],PTY:[9.07,-79.38],BOG:[4.7,-74.15],LIM:[-12.02,-77.11],GRU:[-23.43,-46.47],EZE:[-34.82,-58.54],LHR:[51.47,-.45],LGW:[51.15,-.19],LCY:[51.5,.05],STN:[51.89,.24],MAN:[53.35,-2.27],BHX:[52.45,-1.75],EDI:[55.95,-3.36],GLA:[55.87,-4.43],DUB:[53.42,-6.27],BIO:[43.3,-2.91],MAD:[40.47,-3.56],BCN:[41.3,2.08],LIS:[38.77,-9.13],OPO:[41.24,-8.68],CDG:[49.01,2.55],ORY:[48.73,2.36],AMS:[52.31,4.76],BRU:[50.9,4.48],FRA:[50.03,8.56],MUC:[48.35,11.79],BER:[52.37,13.5],VIE:[48.11,16.57],ZRH:[47.46,8.55],GVA:[46.24,6.11],FCO:[41.8,12.25],MXP:[45.63,8.72],CPH:[55.62,12.66],ARN:[59.65,17.92],OSL:[60.19,11.1],HEL:[60.32,24.96],ATH:[37.94,23.94],IST:[41.26,28.74],LPA:[27.93,-15.39],TFS:[28.04,-16.57],DOH:[25.27,51.61],DXB:[25.25,55.36],AUH:[24.43,54.65],HND:[35.55,139.78],NRT:[35.77,140.39],ICN:[37.46,126.44],SIN:[1.36,103.99],HKG:[22.31,113.92],SYD:[-33.94,151.18],MEL:[-37.67,144.84],AKL:[-37.01,174.79]};
+function gcMiles(a,b){const A=AP[a],B=AP[b];if(!A||!B)return null;const r=Math.PI/180,dl=(B[0]-A[0])*r,dg=(B[1]-A[1])*r,x=Math.sin(dl/2)**2+Math.cos(A[0]*r)*Math.cos(B[0]*r)*Math.sin(dg/2)**2;return 3959*2*Math.asin(Math.sqrt(x))}
+/* cash a seat is worth one way, from the trip flight budgets (bands are for two) */
+function seatCash(a,b){const d=gcMiles(a,b),B=(DATA&&DATA.bands)||{l:2000,m:600,s:350};if(d==null)return null;return d>3000?{v:B.l/4,band:'long-haul'}:d>=1000?{v:B.m/2,band:'mid-haul'}:{v:B.s/2,band:'short-haul'}}
+let BON=null,PF=null,PQ=null,PRES=null,PBUSY=false;
+async function loadBonuses(){try{const r=await fetch('bonuses.json',{cache:'no-store'});if(r.ok)BON=await r.json()}catch(e){}return BON}
+const liveBon=()=>((BON&&BON.bonuses)||[]).filter(b=>!b.ends||b.ends>=today());
+const bonusFor=src=>{const b=liveBon().find(x=>x.program===src);return b?b.pct/100:0};
+const codes=s=>String(s||'').toUpperCase().split(/[^A-Z]+/).filter(x=>/^[A-Z]{3}$/.test(x)).join(',');
+function prefillFrom(t){const fl=t.items.filter(i=>i.type==='flight'&&i.from&&i.to).sort((a,b)=>a.start.localeCompare(b.start));
+  const out=fl[0],o=out?code(out.from):'LAX',d=out?code(out.to):'';
+  return {from:/^[A-Z]{3}$/.test(o)?o:'LAX',to:/^[A-Z]{3}$/.test(d)?d:'',d1:ymd(addDays(pd(t.start),-3)),d2:ymd(addDays(pd(t.start),3)),cab:'Y',pax:2,direct:false,cash:''}}
+function bonusCard(){const L=liveBon();if(!L.length)return `<p class="small dim">No Capital One transfer bonuses on right now${BON&&BON.checked?` (checked ${esc(short(BON.checked))})`:''}. When one starts it shows here, and the search counts it.</p>`;
+  return L.map(b=>`<div class="bonus"><b>+${b.pct}% to ${esc((C1[b.program]||[b.name||b.program])[0])}</b><div>1,000 Capital One miles become ${(1000*((C1[b.program]||[0,1])[1])*(1+b.pct/100)).toLocaleString('en-US',{maximumFractionDigits:0})} ${esc(b.unit||'miles')}${b.ends?` until ${esc(nice(b.ends))}`:''}.</div><div class="small">${esc(b.note||'Find the seats first: transfers can’t be undone.')}</div></div>`).join('')}
+async function renderPoints(){const el=$('points');if(!BON)await loadBonuses();const key=await kvGet('seatsKey'),bal=await kvGet('c1miles');
+  const q=PQ||(PF?prefillFrom(PF):{from:'LAX',to:'LHR',d1:ymd(addDays(new Date(),30)),d2:ymd(addDays(new Date(),37)),cab:'Y',pax:2,direct:false,cash:''});PF=null;PQ=q;
+  el.innerHTML=`<h1>Award seats</h1><p class="dim" style="margin:0 0 14px">Seats you can book with Capital One miles, from seats.aero, priced in Capital One miles with any transfer bonus.</p>
+  ${bonusCard()}
+  <form class="addform card" id="ptsForm">
+    <div class="two"><label>From<input id="qFrom" value="${esc(q.from)}" autocapitalize="characters" placeholder="LAX" required></label><label>To<input id="qTo" value="${esc(q.to)}" autocapitalize="characters" placeholder="LHR, LGW" required></label></div>
+    <div class="two"><label>Earliest date<input id="qD1" type="date" value="${esc(q.d1)}" required></label><label>Latest date<input id="qD2" type="date" value="${esc(q.d2)}" required></label></div>
+    <div class="two"><label>Cabin<select id="qCab">${Object.entries(CAB).map(([k,n])=>`<option value="${k}" ${k===q.cab?'selected':''}>${n}</option>`).join('')}</select></label><label>Travellers<select id="qPax">${[1,2,3,4].map(n=>`<option ${n==q.pax?'selected':''}>${n}</option>`).join('')}</select></label></div>
+    <label>Cash fare per seat, if you know it<input id="qCash" inputmode="decimal" value="${esc(q.cash)}" placeholder="Leave blank to use your flight budget"></label>
+    <label class="chk"><input type="checkbox" id="qDirect" ${q.direct?'checked':''}>Direct flights only</label>
+    <button class="btn pri" type="submit" ${PBUSY?'disabled':''}>${PBUSY?'Searching…':'Search'}</button>
+    ${key?'':'<p class="err small" style="margin:0">Add your seats.aero key below first.</p>'}
+  </form>
+  <div id="ptsOut">${PRES||''}</div>
+  <details class="more"${key?'':' open'}><summary>Settings: seats.aero key and miles balance</summary><form class="addform card" id="keyForm">
+    <label>seats.aero API key<input id="kKey" type="password" autocomplete="off" value="${esc(key||'')}" placeholder="From seats.aero › Settings › API"></label>
+    <label>Capital One miles you have (optional)<input id="kBal" inputmode="numeric" value="${esc(bal||'')}" placeholder="e.g. 120000"></label>
+    <button class="btn" type="submit">Save on this phone</button>
+    <p class="small dim" style="margin:0">Both stay on this phone only, never in the app’s files. The key comes with your seats.aero Pro plan (1,000 searches a day). Value guide: Capital One lets you wipe travel purchases at 1¢ a mile, so only transfer when a booking beats that, ideally 1.3¢ or more.</p></form></details>`}
+function rowsFrom(json,q){const out=[],c=q.cab,dirOnly=q.direct,cashIn=parseFloat(q.cash);
+  for(const a of (json&&json.data)||[]){const src=a.Source||(a.Route&&a.Route.Source);if(!C1[src])continue;if(!a[c+'Available'])continue;
+    const cost=parseInt(a[c+'MileageCost']||a[c+'MileageCostRaw']||0,10);if(!cost)continue;if(dirOnly&&!a[c+'Direct'])continue;
+    const seats=+a[c+'RemainingSeats']||0;if(seats&&seats<q.pax)continue;
+    const o=(a.Route&&a.Route.OriginAirport)||'',d=(a.Route&&a.Route.DestinationAirport)||'';
+    const tr=(a.AvailabilityTrips||[]).filter(t=>!t.Cabin||String(t.Cabin).toLowerCase().startsWith(CAB[c].toLowerCase().slice(0,4))).filter(t=>!t.TaxesCurrency||t.TaxesCurrency==='USD');
+    const tax=tr.length?Math.min(...tr.map(t=>(+t.TotalTaxes||0)/100)):null;
+    const [name,ratio]=C1[src],bon=bonusFor(src);
+    const c1=Math.ceil(cost*q.pax/(ratio*(1+bon))/1000)*1000;
+    const sc=isFinite(cashIn)&&cashIn>0?{v:cashIn,band:'your fare'}:seatCash(o,d);
+    const cpp=sc?((sc.v-(tax||0))*q.pax)/c1*100:null;
+    out.push({date:a.Date,o,d,src,name,cost,c1,bon,tax,seats,air:a[c+'Airlines']||'',direct:!!a[c+'Direct'],cpp,band:sc&&sc.band})}
+  return out.sort((x,y)=>x.c1-y.c1||String(x.date).localeCompare(y.date))}
+function resultsHtml(R,q,bal){if(!R.length)return '<p class="empty">No award seats with Capital One partners for those dates. Try a wider date range, another airport (LGW as well as LHR) or another cabin.</p>';
+  const top=R.slice(0,40);
+  return `<p class="small dim">${R.length} option${R.length===1?'':'s'}, cheapest first, for ${q.pax} traveller${q.pax==1?'':'s'}, one way. Miles are Capital One miles to transfer, rounded up to the 1,000s. Value is the cash fare saved per mile${top[0].band==='your fare'?'':' (cash from your trip flight budgets)'}.</p>`+
+  top.map(r=>{const v=r.cpp==null?'':r.cpp>=1.5?'great':r.cpp<1?'poor':'';
+    return `<div class="res"><div><b>${esc(dayName(r.date))} · ${esc(r.o)} → ${esc(r.d)}</b>${r.direct?'<span class="tag">Direct</span>':''}${r.bon?`<span class="tag">+${Math.round(r.bon*100)}% bonus</span>`:''}</div><div class="mi">${r.c1.toLocaleString('en-US')}</div>
+    <div class="meta">${esc(r.name)}: ${r.cost.toLocaleString('en-US')} a seat${r.air?' · '+esc(r.air):''}${r.seats?` · ${r.seats} seat${r.seats===1?'':'s'} left`:''}${r.tax!=null?` · about ${money(r.tax)} tax a seat`:''}${bal&&r.c1>bal?' · <span class="bad">more than you have</span>':''}</div>
+    <div class="v ${v}">${r.cpp==null?'':r.cpp.toFixed(2)+'¢ a mile'}</div></div>`}).join('')+
+  `<p class="small dim">Seats are cached by seats.aero and can go quickly: check on the airline’s site before you transfer. <a href="https://seats.aero/search?origins=${encodeURIComponent(q.from)}&destinations=${encodeURIComponent(q.to)}&date=${encodeURIComponent(q.d1)}" target="_blank" rel="noopener">Open on seats.aero</a></p>`}
+async function runPoints(){const key=await kvGet('seatsKey');const g=id=>$(id).value.trim();
+  const q={from:codes(g('qFrom')),to:codes(g('qTo')),d1:g('qD1'),d2:g('qD2'),cab:g('qCab'),pax:+g('qPax')||2,direct:$('qDirect').checked,cash:g('qCash')};PQ=q;
+  if(!key){toast('Add your seats.aero key first');const d=document.querySelector('#v-points details');if(d)d.open=true;return}
+  if(!q.from||!q.to){toast('Use airport codes, like LAX');return}
+  if(!navigator.onLine){$('ptsOut').innerHTML='<p class="err">You’re offline. Award search needs a connection.</p>';return}
+  PBUSY=true;PRES='<p class="dim">Searching seats.aero…</p>';await renderPoints();
+  try{const p=new URLSearchParams({origin_airport:q.from,destination_airport:q.to,start_date:q.d1,end_date:q.d2,order_by:'lowest_mileage',take:'500',include_trips:'true',minify_trips:'true',sources:Object.keys(C1).join(',')});
+    if(q.direct)p.set('only_direct_flights','true');
+    const r=await fetch('https://seats.aero/partnerapi/search?'+p,{headers:{'Partner-Authorization':key,'Accept':'application/json'}});
+    if(r.status===401||r.status===403)throw new Error('seats.aero didn’t accept the key. Check it in Settings below.');
+    if(r.status===429)throw new Error('Today’s 1,000 seats.aero searches are used up. Try again tomorrow.');
+    if(!r.ok)throw new Error('seats.aero answered '+r.status+'.');
+    const bal=+(await kvGet('c1miles'))||0;PRES=resultsHtml(rowsFrom(await r.json(),q),q,bal)}
+  catch(e){PRES=`<p class="err">${esc(e.message&&!/fetch/i.test(e.message)?e.message:'This phone couldn’t reach seats.aero from the app (it may block apps calling it directly).')}</p><p><a class="btn" href="https://seats.aero/search?origins=${encodeURIComponent(q.from)}&destinations=${encodeURIComponent(q.to)}&date=${encodeURIComponent(q.d1)}" target="_blank" rel="noopener">Open this search on seats.aero</a></p>`}
+  PBUSY=false;await renderPoints()}
+document.addEventListener('submit',async e=>{if(e.target.id==='ptsForm'){e.preventDefault();runPoints()}
+  else if(e.target.id==='keyForm'){e.preventDefault();await kvSet('seatsKey',$('kKey').value.trim());await kvSet('c1miles',$('kBal').value.replace(/[^0-9]/g,''));toast('Saved on this phone');renderPoints()}});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-pf]');if(a&&DATA){PF=DATA.trips.find(t=>t.id===a.dataset.pf)||null;PQ=null;PRES=null}});
+function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip','points'].includes(v))v='today';
   for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);
   for(const a of document.querySelectorAll('.tab'))a.classList.toggle('on',a.dataset.v===v||(v==='trip'&&a.dataset.v==='trips'));
-  if(v==='today')renderToday();else if(v==='trips')renderTrips();else renderTrip(h.slice(5));window.scrollTo(0,0)}
+  if(v==='today')renderToday();else if(v==='trips')renderTrips();else if(v==='points')renderPoints();else renderTrip(h.slice(5));window.scrollTo(0,0)}
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
