@@ -294,11 +294,9 @@ async function loadData(){
   catch(e){fromNet=false;const c=await caches.match(new URL('data.enc.json',location.href).pathname).catch(()=>null);if(c)sealed=await c.json()}
   if(!sealed)throw new Error('No trip data on this phone yet. Open the app once while online.');
   DATA=JSON.parse(new TextDecoder().decode(await openSealed(sealed)));
-  const g=new Date(DATA.generated);
-  const gt=g.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', '+g.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-  $('sync').textContent=(navigator.onLine&&fromNet?'Synced ':'Offline · synced ')+gt;
-  let done=false;try{done=sessionStorage.getItem('trips-refreshed')==='1';sessionStorage.removeItem('trips-refreshed')}catch(e){}
-  if(done)setTimeout(()=>toast('Up to date · last synced from your calendar '+gt,4000),300)}
+  const L=await kvGet('live');if(L&&L.at>Date.parse(DATA.generated))applyLive(L);syncLabel();
+  let done='';try{done=sessionStorage.getItem('trips-refreshed')||'';sessionStorage.removeItem('trips-refreshed')}catch(e){}
+  if(done)setTimeout(()=>toast(done==='live'?'Up to date · live from your calendar and travel sheet':done==='nolive'?'Up to date with the last hourly sync. Set up live refresh in Trips › Settings for instant updates':'Couldn’t reach Google ('+done.slice(5)+'). Showing the last sync',5000),300)}
 
 /* ---------- money: same rules as the money app ---------- */
 function tripMoney(tr){const r=DATA.rates,B=DATA.bands;
@@ -389,7 +387,7 @@ function tripRow(t){const m=tripMoney(t),left=m.total-m.net,[name,where]=splitTi
   <div class="tb"><div class="top2"><b>${esc(short(t.start))} – ${esc(nice(t.end))}</b><span class="small dim">${badge?`<span class="count">${esc(badge)}</span> · `:''}${t.days.length} days</span></div>
   ${t.counted?`<div class="bar ${left<0?'over':''}"><span style="width:${w}%"></span></div><div class="small ${left<0?'bad':'ok'}" style="font-weight:700">${left<0?money(-left)+' over budget':money(left)+' left in the budget'}</div>`:'<div class="small dim">Not counted as a budgeted trip</div>'}</div></a>`}
 function renderTrips(){const d=today();const now=DATA.trips.filter(t=>t.start<=d&&t.end>=d),up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start)),past=DATA.trips.filter(t=>t.end<d).sort((a,b)=>b.start.localeCompare(a.start));
-  $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}`}
+  $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}${liveSettings()}`;fillLiveSettings()}
 /* where we are each day: the trip's Where lines, else the flight route that day */
 const cityOf=x=>String(x||'').replace(/\([A-Z]{3}\)/g,'').replace(/\bT\d\b/g,'').replace(/\b(Heathrow|Gatwick|Stansted|Luton|Charles de Gaulle|Schiphol|Airport)\b/gi,'').replace(/\s+/g,' ').trim();
 function placeOn(t,d){const fl=t.items.filter(i=>i.type==='flight'&&i.start.slice(0,10)===d).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
@@ -545,6 +543,54 @@ async function runPoints(){const key=await kvGet('seatsKey');const g=id=>$(id).v
 document.addEventListener('submit',async e=>{if(e.target.id==='ptsForm'){e.preventDefault();runPoints()}
   else if(e.target.id==='keyForm'){e.preventDefault();await kvSet('seatsKey',$('kKey').value.trim());await kvSet('c1miles',$('kBal').value.replace(/[^0-9]/g,''));toast('Saved on this phone');renderPoints()}});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-pf]');if(a&&DATA){PF=DATA.trips.find(t=>t.id===a.dataset.pf)||null;PQ=null;PRES=null}});
+/* ---------- live refresh: calendar events and travel sheet rows straight from Google (your Apps Script) ---------- */
+const numv=s=>{const x=parseFloat(String(s??'').replace(/[^0-9.\-]/g,''));return isFinite(x)?x:0};
+const reEsc=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function localAt(dt,tz){const p={};for(const x of new Intl.DateTimeFormat('en-GB',{timeZone:tz||'America/Los_Angeles',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(dt)))p[x.type]=x.value;return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute}
+/* same rules as tools/gen.js, so a live refresh shows what the next hourly build will */
+function applyLive(L){if(!L||!DATA)return;const rows=L.items||[],evs=L.events||[];
+  for(const tr of DATA.trips){if(tr.end<L.from||tr.start>L.to)continue;
+    const its=rows.filter(r=>r[0]===tr.name&&r[1]&&r[1]!=='hidden').map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:numv(r[11]),
+      docs:String(r[13]||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const[id,name,mime]=x.split('|');return {id,name:name||'Document',mime:mime||'application/pdf'}})}));
+    if(!its.length&&tr.items.some(i=>i.type!=='event'))continue; /* sheet didn't come through: keep the last build */
+    for(const e of evs){const desc=e.description||'';if(/^\s*Trip:/m.test(desc))continue;
+      if(!e.start||e.start.date||e.colorId==='1'||e.transparency==='transparent')continue;
+      const tz=e.start.timeZone||'America/Los_Angeles',st=localAt(e.start.dateTime,tz),en=localAt(e.end.dateTime,e.end.timeZone||tz),d0=st.slice(0,10);
+      if(d0<tr.start||d0>tr.end)continue;
+      if(/^flight\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
+      if(its.some(i=>i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
+      its.push({type:'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:e.end.timeZone||tz,from:'',to:e.location||'',ref:'',details:'',cost:0,docs:[]})}
+    tr.items=its;
+    const te=evs.find(e=>new RegExp('^\\s*Trip:\\s*'+reEsc(tr.name)+'\\s*$','mi').test(e.description||''));
+    if(te){const d=te.description,where={};
+      for(const x of d.matchAll(/^\s*Where:\s*(\d{4}-\d\d-\d\d)\s*to\s*(\d{4}-\d\d-\d\d)\s+(.+)$/gim))for(let q=pd(x[1]);ymd(q)<=x[2];q=addDays(q,1))where[ymd(q)]=x[3].trim();
+      if(Object.keys(where).length)tr.where=where;
+      tr.notes=d.split('\n').filter(l=>l.trim()&&!/^\s*(Trip|Days|Budget|Where):/i.test(l)).join('\n')}}
+  DATA.liveAt=L.at}
+async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key||!DATA)return null;
+  const d=today(),act=DATA.trips.filter(t=>t.end>=d);if(!act.length)return null;
+  const from=ymd(addDays(pd(act.map(t=>t.start).sort()[0]),-1)),to=ymd(addDays(pd(act.map(t=>t.end).sort().pop()),2));
+  const r=await fetch(url+(url.includes('?')?'&':'?')+new URLSearchParams({key,from,to}),{cache:'no-store'});
+  if(!r.ok)throw new Error('Google answered '+r.status);
+  let j;try{j=await r.json()}catch(e){throw new Error('the script didn’t answer with trip data. Check it’s deployed for “Anyone”')}
+  if(j.error)throw new Error(j.error==='key'?'the secret key doesn’t match the script':'script error: '+j.error);
+  const L={at:Date.now(),from,to,events:j.events||[],items:j.items||[]};await kvSet('live',L);return L}
+let liveBusy=false,liveLast=0;
+async function liveQuiet(){if(liveBusy||!navigator.onLine||Date.now()-liveLast<3e5)return;liveBusy=true;
+  try{const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
+function syncLabel(){if(!DATA)return;const f=ms=>{const g=new Date(ms),same=ymd(g)===today();return (same?'':g.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', ')+g.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+  $('sync').textContent=DATA.liveAt?'Live '+f(DATA.liveAt):(navigator.onLine?'Synced ':'Offline · synced ')+f(Date.parse(DATA.generated))}
+function liveSettings(){return `<details class="more" id="liveSet"><summary>Settings: live refresh from Google</summary><form class="addform card" id="liveForm">
+  <label>Script web app address<input id="lUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label>Secret key<input id="lKey" type="password" autocomplete="off" placeholder="From the script’s SECRET line"></label>
+  <button class="btn pri" type="submit">Save and test</button>
+  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. Card spending still updates hourly.</p></form></details>`}
+async function fillLiveSettings(){const u=$('lUrl'),k=$('lKey');if(!u)return;u.value=(await kvGet('liveUrl'))||'';k.value=(await kvGet('liveKey'))||'';if(u.value)$('liveSet').querySelector('summary').textContent='Settings: live refresh is on'}
+document.addEventListener('submit',async e=>{if(e.target.id!=='liveForm')return;e.preventDefault();
+  const url=$('lUrl').value.trim(),key=$('lKey').value.trim();
+  if(url&&!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){toast('That should be a script.google.com address',3000);return}
+  await kvSet('liveUrl',url);await kvSet('liveKey',key);if(!url||!key){await kvSet('live',null);toast('Live refresh is off');return}
+  toast('Testing…',8000);try{const L=await fetchLive();if(L){applyLive(L);syncLabel()}toast('Connected: live refresh is on',3000);route()}catch(err){toast('Saved, but '+err.message,5000)}});
 function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip','points'].includes(v))v='today';
   for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);
   for(const a of document.querySelectorAll('.tab'))a.classList.toggle('on',a.dataset.v===v||(v==='trip'&&a.dataset.v==='trips'));
@@ -565,14 +611,15 @@ async function refreshAll(){const b=$('refresh');if(b.classList.contains('spin')
     try{const names=(await caches.keys()).filter(n=>/^trips-v/.test(n));const shell=['./','./index.html','./manifest.webmanifest'];
       for(const u of shell){const res=await fetch(u+bust,{cache:'reload'});if(!res.ok)continue;const key=new Request(new URL(u,location.href).href);
         for(const n of names){const c=await caches.open(n);await c.put(key,res.clone())}}}catch(e){}
-    try{sessionStorage.setItem('trips-refreshed','1')}catch(e){}
+    let msg='nolive';try{if(await fetchLive())msg='live'}catch(e){msg='fail:'+e.message}
+    try{sessionStorage.setItem('trips-refreshed',msg)}catch(e){}
     location.reload()}
   catch(e){b.classList.remove('spin');toast('Couldn’t reach GitHub. Try again in a moment.')}}
 $('refresh').addEventListener('click',refreshAll);
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
-  try{await loadData();$('tabs').hidden=false;route();prefetchDocs()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();liveQuiet()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
 
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
@@ -605,7 +652,7 @@ document.addEventListener('click',e=>{const dc=e.target.closest('[data-doc]');if
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
 addEventListener('hashchange',route);
 addEventListener('online',()=>{if(KEY)loadData().then(route).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(route).catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(()=>{route();liveQuiet()}).catch(()=>{})});
 setInterval(()=>{if(DATA&&!document.hidden&&(location.hash||'#today')==='#today')renderToday()},60000);
 if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
 navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});

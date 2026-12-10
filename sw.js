@@ -1,7 +1,7 @@
 /* Trips: keeps the app and the locked trip data on the phone so it works offline.
    App files: network first (newest version whenever online), cache when offline or slow.
    Data (data.enc.json, keybox.json, docs/): network first, cache when offline. */
-const VERSION = 'trips-v11';
+const VERSION = 'trips-v12';
 const DATA = 'trips-data'; // kept across app updates so offline data survives
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
