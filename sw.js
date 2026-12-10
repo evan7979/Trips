@@ -1,7 +1,7 @@
 /* Trips: keeps the app and the locked trip data on the phone so it works offline.
    App files: served from the cache, refreshed in the background.
    Data (data.enc.json, keybox.json, docs/): network first, cache when offline. */
-const VERSION = 'trips-v6';
+const VERSION = 'trips-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

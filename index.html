@@ -80,7 +80,7 @@ main{padding:18px 0 8px}
 </section>
 
 <style>
-.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
 .btn.pri{background:var(--blueBg);border-color:var(--blueBg);color:#fff}
 .chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
 .chip.n{color:var(--blue)}.chip.f{color:var(--fam)}
@@ -144,6 +144,8 @@ main{padding:18px 0 8px}
 .viewer .vb{flex:1;overflow:auto;background:#fff;-webkit-overflow-scrolling:touch}
 .viewer iframe{width:100%;height:100%;border:0}.viewer img{max-width:100%;display:block;margin:0 auto}
 .dlist .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.checkin{background:#fff6e0;border:1px solid #f0c860;border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.checkin b{display:block;font-size:17px}.checkin a{white-space:nowrap}
 .legend2{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:13px}.legend2 span{display:inline-flex;align-items:center;gap:6px}.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .place{margin-left:auto;font-weight:650;font-size:15px;display:flex;gap:6px;align-items:center}
 .place svg{width:16px;height:16px;color:var(--red);flex:none}
@@ -278,7 +280,7 @@ function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
 /* ---------- views ---------- */
 function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
 function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type==='flight'||i.type==='hotel').map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
-function renderToday(){const d=today();const tr=onTrip(d);let h='';
+function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map(checkinCard).join('');
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
@@ -325,6 +327,14 @@ function tripDocs(t){const all=[];for(const i of t.items)for(const d of (i.docs|
   return `<h2 style="margin-top:26px">Documents</h2><div class="dlist">${all.map(d=>`<button class="row doc-row" type="button" data-doc="${esc(d.id)}" data-name="${esc(d.name)}" data-mime="${esc(d.mime)}" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="display:flex;gap:10px;align-items:center"><span class="doc" style="border:0;background:none;padding:0;min-height:0">${DOC}</span><span><b>${esc(d.name)}</b><br><span class="small dim">${esc(d.item.title)} · ${esc(short(d.item.start))}</span></span></span><span class="dim">›</span></button>`).join('')||'<p class="empty">No documents yet.</p>'}
   ${flights.length?`<div class="card small"><b>Boarding passes still to add</b><br>${flights.map(f=>esc(f.title)+' · '+esc(short(f.start))).join('<br>')}</div>`:''}
   <p class="small dim">To add a boarding pass, e-ticket or voucher, forward the email or PDF to Evan with “Trips” in the subject, and Claude adds it here, ready offline.</p></div>`}
+/* check-in: a reminder from 24 hours (30 for KLM) until an hour before each flight */
+const AIRLINES=[[/virgin/i,'Virgin Atlantic','https://www.virginatlantic.com'],[/\bKLM\b/i,'KLM','https://www.klm.com'],[/vueling/i,'Vueling','https://www.vueling.com'],[/american/i,'American Airlines','https://www.aa.com'],[/british airways|\bBA\b/i,'British Airways','https://www.britishairways.com'],[/air france/i,'Air France','https://www.airfrance.com'],[/iberia/i,'Iberia','https://www.iberia.com'],[/easyjet/i,'easyJet','https://www.easyjet.com']];
+const airlineOf=i=>AIRLINES.find(a=>a[0].test(i.title))||null;
+function checkinDue(){const now=Date.now(),out=[];if(!DATA)return out;
+  for(const t of DATA.trips)for(const i of t.items){if(i.type!=='flight'||!hasTime(i.start))continue;const ms=toUtc(i.start,i.startTz),al=airlineOf(i),open=(al&&al[1]==='KLM'?30:24)*36e5;
+    if(ms-now<=open&&ms-now>36e5)out.push({i,ms,al})}
+  return out.sort((a,b)=>a.ms-b.ms)}
+const checkinCard=c=>`<div class="checkin" role="alert"><div><span class="small">Check in now</span><b>${esc(c.i.title)}</b><span class="small dim">Departs ${esc(until(c.ms))} · ${esc(hm(c.i.start))} ${esc(city(c.i.startTz))}${c.i.ref?' · '+esc(c.i.ref):''}</span></div>${c.al?`<a class="btn pri" href="${c.al[2]}" target="_blank" rel="noopener">Check in on ${esc(c.al[1])}</a>`:''}</div>`;
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
