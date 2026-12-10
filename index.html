@@ -518,7 +518,9 @@ addEventListener('hashchange',route);
 addEventListener('online',()=>{if(KEY)loadData().then(route).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(route).catch(()=>{})});
 setInterval(()=>{if(DATA&&!document.hidden&&(location.hash||'#today')==='#today')renderToday()},60000);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
+navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
+navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update().catch(()=>{})})}).catch(()=>{})}
 start();
 }
 </script>
