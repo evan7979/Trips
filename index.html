@@ -146,6 +146,11 @@ main{padding:18px 0 8px}
 .dlist .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .checkin{background:#fff6e0;border:1px solid #f0c860;border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .checkin b{display:block;font-size:17px}.checkin a{white-space:nowrap}
+.addform{display:grid;gap:10px;margin-top:10px}
+.addform label{display:grid;gap:4px;font-size:13px;color:var(--dim);font-weight:600}
+.addform input,.addform select{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
+.addform .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.chip.sync{color:#8a5a12;border-style:dashed}
 .legend2{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:13px}.legend2 span{display:inline-flex;align-items:center;gap:6px}.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .place{margin-left:auto;font-weight:650;font-size:15px;display:flex;gap:6px;align-items:center}
 .place svg{width:16px;height:16px;color:var(--red);flex:none}
@@ -264,7 +269,7 @@ const docBtns=i=>{const d=(i.docs||[]).map(x=>`<button class="doc" type="button"
 const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
 function itemCard(i){if(i.type==='reminder')return `<div class="rem">${ICON.reminder}<span>${esc(i.title)}</span></div>`;
   const isF=i.type==='flight'&&(i.from||i.to);
-  const head=`<div class="ttl">${ICON[i.type]||ICON.note}${esc(i.title)}</div>`;
+  const head=`<div class="ttl">${ICON[i.type]||ICON.note}${esc(i.title)}${i.pending?' <span class="chip sync">Syncing</span>':''}</div>`;
   const body=isF?`<div class="fl"><div><div class="c">${esc(code(i.from))}</div><div class="tm">${esc(hm(i.start)||'—')}</div><div class="pl">${esc(i.from)}</div></div><div class="ar">→</div><div class="r"><div class="c">${esc(code(i.to))}</div><div class="tm">${esc(hasTime(i.end)?(i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':'')+hm(i.end):'—')}</div><div class="pl">${esc(i.to)}</div></div></div>`
     :`<div class="when">${esc(when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
@@ -307,8 +312,8 @@ function placeOn(t,d){const fl=t.items.filter(i=>i.type==='flight'&&i.start.slic
   if(fl.length){const chain=[cityOf(fl[0].from)];for(const f of fl){const c=cityOf(f.to);if(c&&c!==chain[chain.length-1])chain.push(c)}return chain.filter(Boolean).join(' → ')}
   return (t.where||{})[d]||''}
 function tripRoute(t){const seq=[];for(const x of t.days){const p=placeOn(t,x.d);for(const c of p.split(' → '))if(c&&seq[seq.length-1]!==c)seq.push(c)}
-  /* drop a stop that is just passed through on the way back (A → B → A becomes A → B) */
-  for(let i=seq.length-2;i>=1;i--)if(seq[i-1]===seq[i+1])seq.splice(i,2);return seq}
+  /* don't repeat a city passed through on the way back (Bilbao → Igorre → Bilbao → London reads Bilbao → Igorre → London) */
+  for(let i=seq.length-2;i>=1;i--)if(seq[i-1]===seq[i+1])seq.splice(i+1,1);return seq}
 const PALETTE=['#1d3c8f','#c8402a','#2e7d5b','#8a5a12','#6b3fa0','#0f7c8c','#b0306a','#4b5563'];
 function placeColors(t){const m={};let k=0;for(const x of t.days)for(const c of placeOn(t,x.d).split(' → '))if(c&&!(c in m))m[c]=PALETTE[k++%PALETTE.length];return m}
 function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col=placeColors(t),items={};
@@ -335,12 +340,29 @@ function checkinDue(){const now=Date.now(),out=[];if(!DATA)return out;
     if(ms-now<=open&&ms-now>36e5)out.push({i,ms,al})}
   return out.sort((a,b)=>a.ms-b.ms)}
 const checkinCard=c=>`<div class="checkin" role="alert"><div><span class="small">Check in now</span><b>${esc(c.i.title)}</b><span class="small dim">Departs ${esc(until(c.ms))} · ${esc(hm(c.i.start))} ${esc(city(c.i.startTz))}${c.i.ref?' · '+esc(c.i.ref):''}</span></div>${c.al?`<a class="btn pri" href="${c.al[2]}" target="_blank" rel="noopener">Check in on ${esc(c.al[1])}</a>`:''}</div>`;
+/* add a plan: opens Google Calendar ready to save (Mickey invited); it shows here at once and syncs into the app within the hour */
+const TZS=[['Europe/London','UK'],['Europe/Madrid','Spain'],['Europe/Paris','France'],['Europe/Vienna','Austria'],['America/Los_Angeles','LA']];
+const tzFor=p=>/igorre|bilbao|basque|madrid|barcelona|spain/i.test(p)?'Europe/Madrid':/london|stourbridge|manchester|birmingham|uk\b/i.test(p)?'Europe/London':/paris/i.test(p)?'Europe/Paris':/vienna/i.test(p)?'Europe/Vienna':'America/Los_Angeles';
+const pendKey='trips-pending';
+const getPend=()=>{try{return JSON.parse(localStorage.getItem(pendKey)||'[]')}catch(e){return []}};
+const setPend=a=>{try{localStorage.setItem(pendKey,JSON.stringify(a))}catch(e){}};
+function pendingFor(t){const have=new Set(t.items.map(i=>i.title.toLowerCase()+'|'+i.start.slice(0,16)));
+  const left=getPend().filter(p=>!have.has(p.title.toLowerCase()+'|'+p.start));if(left.length!==getPend().length)setPend(left);
+  return left.filter(p=>p.trip===t.name).map(p=>({type:'event',title:p.title,start:p.start,startTz:p.tz,end:p.end,endTz:p.tz,from:'',to:p.loc,ref:'',details:'',cost:0,docs:[],pending:true}))}
+function addForm(t){const d0=today()>=t.start&&today()<=t.end?today():t.start,p0=placeOn(t,d0).split(' → ').pop();
+  return `<details class="more" id="addPlan"><summary>+ Add a plan</summary><form class="addform" id="planForm" data-trip="${esc(t.name)}">
+  <label>What<input id="pTitle" required placeholder="e.g. Ricardo &amp; Kat - Dinner"></label>
+  <div class="two"><label>Day<input id="pDate" type="date" required min="${t.start}" max="${t.end}" value="${d0}"></label><label>Time zone<select id="pTz">${TZS.map(([z,n])=>`<option value="${z}" ${z===tzFor(p0)?'selected':''}>${n} time</option>`).join('')}</select></label></div>
+  <div class="two"><label>Starts<input id="pStart" type="time" required value="19:00"></label><label>Ends<input id="pEnd" type="time" required value="21:00"></label></div>
+  <label>Where<input id="pLoc" placeholder="Restaurant, address or area"></label>
+  <button class="btn pri" type="submit">Add to calendar</button>
+  <p class="small dim" style="margin:0">Google Calendar opens with this filled in and Mickey invited: tap Save. It shows here straight away and in both apps within the hour.</p></form></details>`}
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
 function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.hash='#trips';return}
   const m=tripMoney(t),[name,where]=splitTitle(t),byDay={};
-  for(const i of t.items){if(i.type==='refund')continue;const k=i.start.slice(0,10);(byDay[k]||(byDay[k]=[])).push(i)}
+  for(const i of [...t.items,...pendingFor(t)]){if(i.type==='refund')continue;const k=i.start.slice(0,10);(byDay[k]||(byDay[k]=[])).push(i)}
   for(const k in byDay)byDay[k].sort((a,b)=>(a.type==='note')-(b.type==='note')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
   const types=Object.fromEntries(t.days.map(x=>[x.d,x.t]));
   const rank=i=>({flight:0,hotel:1,event:2,note:3,reminder:4})[i.type]??3;
@@ -355,6 +377,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
+  ${addForm(t)}
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
   ${tripDocs(t)}
@@ -372,6 +395,12 @@ async function start(){
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
   catch(err){$('lockMsg').textContent=navigator.onLine?'That passcode didn’t work.':'You need to be online the first time you unlock.'}});
+document.addEventListener('submit',e=>{if(e.target.id!=='planForm')return;e.preventDefault();
+  const f=e.target,title=$('pTitle').value.trim(),d=$('pDate').value,a=$('pStart').value,b=$('pEnd').value,tz=$('pTz').value,loc=$('pLoc').value.trim();if(!title||!d||!a||!b)return;
+  const endDay=b<=a?ymd(addDays(pd(d),1)):d,c=x=>x.replace(/[-:]/g,'');
+  const url='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:title,dates:`${c(d)}T${c(a)}00/${c(endDay)}T${c(b)}00`,ctz:tz,location:loc,add:'mikel@mikeldale.com',details:'Added from the Trips app'}).toString();
+  const list=getPend();list.push({trip:f.dataset.trip,title,start:d+' '+a,end:endDay+' '+b,tz,loc});setPend(list);
+  window.open(url,'_blank');f.reset();route();toast('Save it in Google Calendar')});
 let viewURL=null;
 async function openDoc(id,name,mime){toast('Opening…');
   try{const r=await fetch('docs/'+id+'.enc.json');if(!r.ok)throw 0;const buf=await openSealed(await r.json());
