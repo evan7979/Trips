@@ -20,7 +20,9 @@ for(const tr of S.trips){
   const evs=fs.existsSync('events.json')?read('events.json'):[];
   const local=(dt,tz)=>{const p={};for(const x of new Intl.DateTimeFormat('en-GB',{timeZone:tz||'America/Los_Angeles',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(dt)))p[x.type]=x.value;return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute};
   for(const e of evs){if(/^\\s*Trip:/m.test(e.description||''))continue;
-    const allDay=!!(e.start&&e.start.date);const tz=allDay?'':(e.start.timeZone||'America/Los_Angeles');
+    // Holiday plans only: skip all-day reminders, admin tasks (lavender) and anything marked as free time
+    if((e.start&&e.start.date)||e.colorId==='1'||e.transparency==='transparent')continue;
+    const allDay=false;const tz=allDay?'':(e.start.timeZone||'America/Los_Angeles');
     const st=allDay?e.start.date:local(e.start.dateTime,tz),en=allDay?ymd(addDays(pd(e.end.date),-1)):local(e.end.dateTime,e.end.timeZone||tz);
     const d0=st.slice(0,10);if(d0<tr.start||d0>tr.end)continue;
     if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
