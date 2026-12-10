@@ -16,6 +16,16 @@ for(const tr of S.trips){
   const ground=[];let cardBook=0;
   for(const t of txs){const v=resolve(t);if((v.line!=='travel'&&v.line!=='ptrip')||v.trip!==tr.name)continue;
     if(v.ground)ground.push({d:t.date,what:t.desc,amt:Math.round(t.amt*100)/100});else cardBook+=t.amt}
+  // Calendar events on the trip's days (local time in each event's own zone); flights and hotels already in the travel sheet are skipped
+  const evs=fs.existsSync('events.json')?read('events.json'):[];
+  const local=(dt,tz)=>{const p={};for(const x of new Intl.DateTimeFormat('en-GB',{timeZone:tz||'America/Los_Angeles',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(dt)))p[x.type]=x.value;return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute};
+  for(const e of evs){if(/^\\s*Trip:/m.test(e.description||''))continue;
+    const allDay=!!(e.start&&e.start.date);const tz=allDay?'':(e.start.timeZone||'America/Los_Angeles');
+    const st=allDay?e.start.date:local(e.start.dateTime,tz),en=allDay?ymd(addDays(pd(e.end.date),-1)):local(e.end.dateTime,e.end.timeZone||tz);
+    const d0=st.slice(0,10);if(d0<tr.start||d0>tr.end)continue;
+    if(/^flight\\b/i.test(e.summary||'')&&its.some(i=>i.type==='flight'))continue;
+    if(its.some(i=>i.type==='hotel'&&i.title.toLowerCase()===String(e.summary||'').toLowerCase()))continue;
+    its.push({type:allDay?'reminder':'event',title:e.summary||'',start:st,startTz:tz,end:en,endTz:allDay?'':(e.end.timeZone||tz),from:'',to:e.location||'',ref:'',details:'',cost:0});}
   const lg=cfg.legs[tr.name];
   out.trips.push({id:tr.id,name:tr.name,title:(ev.summary||tr.name).replace(/^✈\\s*/,''),start:tr.start,end:tr.end,days:tr.days,
     counted:tr.on,personal:tr.personal,notes,legs:lg?{...lg,known:true}:{l:0,m:0,s:0,known:false},items:its,ground,cardBook:Math.round(cardBook*100)/100});

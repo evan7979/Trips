@@ -116,6 +116,9 @@ main{padding:18px 0 8px}
 .item .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
 .item details summary{cursor:pointer;color:var(--blue);font-size:14px;font-weight:600;min-height:32px;display:flex;align-items:center}
 .item.note{background:var(--soft);border-style:dashed}
+.item.event .ico{color:#2e7d5b}
+.rem{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--dim);padding:6px 4px;margin:0 0 6px}.rem .ico{color:var(--dim);width:18px;height:18px}
+.free{font-size:14px;color:var(--dim);padding:2px 4px 6px}
 .day h3{font-size:16px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 8px}
 .item .ttl{font-weight:650;display:flex;gap:8px;align-items:center}
@@ -213,19 +216,22 @@ function leftFig(budget,spent,label,sub){const left=budget-spent,over=left<0,w=b
 const ICON={flight:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
  hotel:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h2v8h7V8h6a3 3 0 0 1 3 3v8h-2v-3H5v3H3zm5 1a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>',
  refund:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-1.8-4.3L14 10h6V4l-2.4 2.4A8 8 0 0 0 12 4z"/></svg>',
+ event:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3v17H4V4h3zm-1 7v10h12V9zm2 2h4v4H8z"/></svg>',
+ reminder:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2zm7-6V11a7 7 0 0 0-5-6.7V3a2 2 0 0 0-4 0v1.3A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>',
  note:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h10l4 4v14H5zm2 6v2h10V9zm0 4v2h10v-2z"/></svg>'};
-function when(i){if(!hasTime(i.start)&&!hasTime(i.end))return i.end&&i.end!==i.start?`${short(i.start)} – ${short(i.end)}`:short(i.start);
+function when(i){if(i.type==='event'&&hasTime(i.start))return `${hm(i.start)}${hasTime(i.end)?'–'+hm(i.end):''} ${city(i.startTz)}`;if(i.type==='reminder')return 'Reminder';if(!hasTime(i.start)&&!hasTime(i.end))return i.end&&i.end!==i.start?`${short(i.start)} – ${short(i.end)}`:short(i.start);
   const a=hasTime(i.start)?`${hm(i.start)} ${city(i.startTz)}`:'';const b=hasTime(i.end)?`${i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':''}${hm(i.end)} ${city(i.endTz)}`:'';
   if(i.type==='hotel')return `Check in ${short(i.start)}${a?' from '+hm(i.start):''} · out ${short(i.end)}${b?' by '+hm(i.end):''}`;
   return a&&b?`${a} → ${b}`:a||b}
 const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
-function itemCard(i){const isF=i.type==='flight'&&(i.from||i.to);
+function itemCard(i){if(i.type==='reminder')return `<div class="rem">${ICON.reminder}<span>${esc(i.title)}</span></div>`;
+  const isF=i.type==='flight'&&(i.from||i.to);
   const head=`<div class="ttl">${ICON[i.type]||ICON.note}${esc(i.title)}</div>`;
   const body=isF?`<div class="fl"><div><div class="c">${esc(code(i.from))}</div><div class="tm">${esc(hm(i.start)||'—')}</div><div class="pl">${esc(i.from)}</div></div><div class="ar">→</div><div class="r"><div class="c">${esc(code(i.to))}</div><div class="tm">${esc(hasTime(i.end)?(i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':'')+hm(i.end):'—')}</div><div class="pl">${esc(i.to)}</div></div></div>`
     :`<div class="when">${esc(when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
   const more=i.details?(i.type==='note'?`<div class="det">${esc(i.details)}</div>`:`<details><summary>Details</summary><div class="det">${esc(i.details)}</div></details>`):'';
-  return `<div class="item ${i.type==='note'?'note':''}">${head}${body}${more}${foot}</div>`}
+  return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${more}${foot}</div>`}
 const code=s=>{const m=String(s||'').match(/\(([A-Z]{3})\)/);return m?m[1]:(String(s||'').split(/[ ,(]/)[0]||'').slice(0,12)};
 function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
   return `<article class="pass"><div class="head"><span>${esc(tr.name)}</span><span>${esc(isF?dayName(i.start):'Hotel')}</span></div>
@@ -235,13 +241,13 @@ function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
 
 /* ---------- views ---------- */
 function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
-function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type!=='refund'&&i.type!=='note').map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
+function nextItem(tr){const now=Date.now();return tr.items.filter(i=>i.type==='flight'||i.type==='hotel').map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
 function renderToday(){const d=today();const tr=onTrip(d);let h='';
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1><p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
     const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
-    const todays=tr.items.filter(i=>i.start.slice(0,10)===d&&i.type!=='refund');
+    const todays=tr.items.filter(i=>i.start.slice(0,10)===d&&i.type!=='refund').sort((a,b)=>(a.type==='reminder')-(b.type==='reminder')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
     if(todays.length&&!(todays.length===1&&nx&&todays[0]===nx.i))h+=`<p class="sec">Today</p>`+todays.map(itemCard).join('');
     h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div><p class="small dim" style="margin:10px 0 0">Card spending shows once the bank feed catches up, usually a day or two.</p></div>`}
   else{const up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start));const t=up[0];
@@ -265,7 +271,10 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   for(const i of t.items){if(i.type==='refund')continue;const k=i.start.slice(0,10);(byDay[k]||(byDay[k]=[])).push(i)}
   for(const k in byDay)byDay[k].sort((a,b)=>(a.type==='note')-(b.type==='note')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
   const types=Object.fromEntries(t.days.map(x=>[x.d,x.t]));
-  const it=Object.keys(byDay).sort().map(k=>`<div class="day"><h3>${esc(dayName(k))}</h3>${types[k]?`<span class="chip ${types[k]==='family'?'f':'n'}">${types[k]==='family'?'Family':'Normal'} day</span>`:''}</div>${byDay[k].map(itemCard).join('')}`).join('');
+  const rank=i=>({flight:0,hotel:1,event:2,note:3,reminder:4})[i.type]??3;
+  for(const k in byDay)byDay[k].sort((a,b)=>(rank(a)===4)-(rank(b)===4)||(a.type==='note')-(b.type==='note')||(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
+  const keys=[...new Set([...t.days.map(x=>x.d),...Object.keys(byDay)])].sort();
+  const it=keys.map(k=>`<div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]?`<span class="chip ${types[k]==='family'?'f':'n'}">${types[k]==='family'?'Family':'Normal'} day</span>`:''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}</div>${byDay[k]?byDay[k].map(itemCard).join(''):'<div class="free">Nothing planned</div>'}`).join('');
   const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
   $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a>

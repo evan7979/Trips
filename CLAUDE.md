@@ -9,7 +9,7 @@ The repository is public, so all trip data is locked:
 
 ## Updating the trip data
 1. Read the "ER & MD Travel" Google Sheet (Items and Trip budgets tabs), the trip events in Google Calendar ("Trip:" in the description) and the money plan's card transactions.
-2. Put them in `tools/` as `items.json`, `calendar.json`, `legs.json`, `tx.json`, `sheet.json` (these are gitignored), with `core.js` taken from the money app ("ER & MD Money Plan" artifact) so the budget rules match.
+2. Put them in `tools/` as `items.json`, `calendar.json` (trip events), `events.json` (every calendar event during the trips), `legs.json`, `tx.json`, `sheet.json` (these are gitignored), with `core.js` taken from the money app ("ER & MD Money Plan" artifact) so the budget rules match.
 3. `node tools/gen.js` (run inside `tools/`) writes `data.json`; then `node seal.js data.json ../data.enc.json`.
 4. Commit only `data.enc.json` and push. Phones pick it up next time they're online.
 
