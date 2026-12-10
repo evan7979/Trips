@@ -119,6 +119,22 @@ main{padding:18px 0 8px}
 .item.event .ico{color:#2e7d5b}
 .rem{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--dim);padding:6px 4px;margin:0 0 6px}.rem .ico{color:var(--dim);width:18px;height:18px}
 .free{font-size:14px;color:var(--dim);padding:2px 4px 6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 16px;min-height:40px;font-weight:600;color:var(--dim);cursor:pointer}
+.seg button.on{background:var(--blueBg);color:#fff}
+.ihead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:22px;flex-wrap:wrap}
+.month{margin:16px 0 6px;font-weight:700;font-size:17px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{font-size:12px;color:var(--dim);text-align:center;padding:2px 0}
+.cal .c{min-height:74px;border-radius:10px;background:transparent;border:1px solid transparent;padding:4px;display:flex;flex-direction:column;gap:2px;text-align:left;font:inherit;color:inherit}
+.cal button.c{background:var(--card);border-color:var(--line);cursor:pointer}
+.cal .c.today{outline:2px solid var(--blue);outline-offset:-2px}
+.cal .n{font-weight:700;font-size:14px}
+.cal .pl{font-size:11px;font-weight:650;line-height:1.15;border-radius:6px;padding:1px 4px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .ic{display:flex;gap:2px;flex-wrap:wrap;margin-top:auto}.cal .ic svg{width:14px;height:14px}
+.cal .fam{font-size:10px;color:var(--fam);font-weight:700}
+.cal .mv{display:flex;align-items:center;gap:2px;font-size:10px;color:var(--dim)}.cal .mv i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.legend2{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:13px}.legend2 span{display:inline-flex;align-items:center;gap:6px}.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .place{margin-left:auto;font-weight:650;font-size:15px;display:flex;gap:6px;align-items:center}
 .place svg{width:16px;height:16px;color:var(--red);flex:none}
 .route{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0;font-size:15px;font-weight:600}
@@ -277,6 +293,19 @@ function placeOn(t,d){const fl=t.items.filter(i=>i.type==='flight'&&i.start.slic
 function tripRoute(t){const seq=[];for(const x of t.days){const p=placeOn(t,x.d);for(const c of p.split(' → '))if(c&&seq[seq.length-1]!==c)seq.push(c)}
   /* drop a stop that is just passed through on the way back (A → B → A becomes A → B) */
   for(let i=seq.length-2;i>=1;i--)if(seq[i-1]===seq[i+1])seq.splice(i,2);return seq}
+const PALETTE=['#1d3c8f','#c8402a','#2e7d5b','#8a5a12','#6b3fa0','#0f7c8c','#b0306a','#4b5563'];
+function placeColors(t){const m={};let k=0;for(const x of t.days)for(const c of placeOn(t,x.d).split(' → '))if(c&&!(c in m))m[c]=PALETTE[k++%PALETTE.length];return m}
+function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col=placeColors(t),items={};
+  for(const i of t.items){if(i.type==='refund'||i.type==='note'||i.type==='reminder')continue;const k=i.start.slice(0,10);(items[k]||(items[k]=[])).push(i)}
+  const a=pd(t.start),b=pd(t.end),from=addDays(a,-((a.getDay()+6)%7)),to=addDays(b,6-((b.getDay()+6)%7));
+  let h=`<div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>`<div class="wd">${w}</div>`).join('')}`;
+  for(let q=from;q<=to;q=addDays(q,1)){const k=ymd(q),dd=q.getDate(),lab=(k===t.start||dd===1)?q.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):dd;
+    if(!types[k]&&!items[k]){h+=`<div class="c"><span class="n dim">${lab}</span></div>`;continue}
+    const parts=placeOn(t,k).split(' → ').filter(Boolean),its=items[k]||[],c1=col[parts[0]]||'#9aa0aa',c2=col[parts[parts.length-1]]||c1;
+    h+=`<button class="c ${k===today()?'today':''}" type="button" data-day="${k}" style="border-top:6px solid ${c2};background:linear-gradient(${c2}1a,${c2}0d)" aria-label="${esc(dayName(k))}${parts.length?', '+esc(parts.join(' to ')):''}"><span class="n">${lab}</span>${parts.length>1?`<span class="mv"><i style="background:${c1}"></i>→<i style="background:${c2}"></i></span>`:''}${types[k]==='family'?'<span class="fam">Family</span>':''}<span class="ic">${[...new Set(its.map(i=>i.type))].map(x=>ICON[x]||'').join('')}</span></button>`}
+  h+='</div>';
+  return `<div class="legend2">${Object.entries(col).map(([c,v])=>`<span><i style="background:${v}"></i>${esc(c)}</span>`).join('')}</div>${h}<p class="small dim">Colour shows where you sleep that night. Tap a day to see it in the list.</p>`}
+let tripMode='list';
 function splitTitle(t){const m=t.title.match(/^(.*?)\s*\((.+)\)\s*$/);return m?[m[1],m[2]]:[t.title,'']}
 function brow(label,budget,spent,sub){const left=budget-spent,over=left<0,w=budget?Math.min(100,Math.max(0,spent/budget*100)):0;
   return `<div class="brow"><div class="l"><b>${esc(label)}</b><span class="amt ${over?'bad':'ok'}">${over?money(-left)+' over':money(left)+' left'}</span></div><div class="bar ${over?'over':''}"><span style="width:${w}%"></span></div><div class="small dim">${money(spent)} of ${money(budget)}${sub?' · '+esc(sub):''}</div></div>`}
@@ -296,7 +325,8 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
-  <h2 style="margin-top:22px">Itinerary</h2>${it||'<p class="empty">No bookings logged for this trip.</p>'}
+  <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
+  ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
   ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
@@ -313,6 +343,8 @@ $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
   catch(err){$('lockMsg').textContent=navigator.onLine?'That passcode didn’t work.':'You need to be online the first time you unlock.'}});
 let tt;function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
+document.addEventListener('click',e=>{const m=e.target.closest('[data-mode]');if(m){tripMode=m.dataset.mode;const y=scrollY;route();scrollTo(0,y);return}
+  const d=e.target.closest('[data-day]');if(d){tripMode='list';route();const el=document.getElementById('d-'+d.dataset.day);if(el)el.scrollIntoView({block:'start'});}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
 addEventListener('hashchange',route);
 addEventListener('online',()=>{if(KEY)loadData().then(route).catch(()=>{})});
