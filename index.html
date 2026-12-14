@@ -144,6 +144,9 @@ main{padding:18px 0 8px}
 .viewer .vb{flex:1;overflow:auto;background:#fff;-webkit-overflow-scrolling:touch}
 .viewer iframe{width:100%;height:100%;border:0}.viewer img{max-width:100%;display:block;margin:0 auto}
 .dlist .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.leave .lv{display:flex;justify-content:space-between;align-items:center;margin-top:2px}.leave .big{font-size:30px;font-weight:800;line-height:1.15}
+.dstep{display:flex;align-items:center;gap:10px;margin-top:12px}.dstep b{white-space:nowrap}.dstep .btn{min-width:44px;min-height:44px;padding:0;font-size:20px}
+.lbtn{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.lbtn .btn{flex:1;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
 .checkin{background:#fff6e0;border:1px solid #f0c860;border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .checkin b{display:block;font-size:17px}.checkin a{white-space:nowrap}
 .addform{display:grid;gap:10px;margin-top:10px}
@@ -344,7 +347,9 @@ function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.r
     :`<div class="when">${esc(tl&&i.type==='event'&&hasTime(i.start)?(hasTime(i.end)?'Until '+hm(i.end):''):when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
   const more=i.details?(i.type==='note'?`<div class="det">${esc(i.details)}</div>`:`<details><summary>Details</summary><div class="det">${esc(i.details)}</div></details>`):'';
-  return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${more}${foot}${docBtns(i)}</div>`}
+  const tr=isF&&DATA?DATA.trips.find(t=>t.items.some(x=>x===i||fid(x)===fid(i))):null,L=tr?leaveOf(i,tr):null;
+  const lv=L&&L.dep>Date.now()?`<div class="small" style="margin-top:8px"><b>Leave by ${esc(tAt(L.leave,L.tz))}</b> <span class="dim">· at the airport by ${esc(tAt(L.be,L.tz))} · <a href="${mapsUrl(L)}" target="_blank" rel="noopener">live traffic</a></span></div>`:'';
+  return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${lv}${more}${foot}${docBtns(i)}</div>`}
 /* timeline: hotels get a check-out entry and overnight flights an arrival entry on the day they happen */
 const TCOL={flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98'};
 const ZS={'Europe/London':'UK','Europe/Madrid':'Spain','Europe/Paris':'France','Europe/Vienna':'Austria','Europe/Amsterdam':'NL','Europe/Berlin':'Germany','Europe/Lisbon':'Portugal','America/Los_Angeles':'LA','America/New_York':'NY'};
@@ -374,7 +379,7 @@ function pass(i,tr){const isF=i.type==='flight',ms=toUtc(i.start,i.startTz);
 /* ---------- views ---------- */
 function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
 function nextItem(tr){const now=Date.now();return tr.items.filter(i=>!i.gone&&(i.type==='flight'||i.type==='hotel')).map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
-function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map(checkinCard).join('');
+function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map(checkinCard).join('')+leaveDue().map(leaveCard).join('');
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
@@ -432,6 +437,32 @@ function checkinDue(){const now=Date.now(),out=[];if(!DATA)return out;
     if(ms-now<=open&&ms-now>36e5)out.push({i,ms,al})}
   return out.sort((a,b)=>a.ms-b.ms)}
 const checkinCard=c=>`<div class="checkin" role="alert"><div><span class="small">Check in now</span><b>${esc(c.i.title)}</b><span class="small dim">Departs ${esc(until(c.ms))} · ${esc(hm(c.i.start))} ${esc(city(c.i.startTz))}${c.i.ref?' · '+esc(c.i.ref):''}</span></div>${c.al?`<a class="btn pri" href="${c.al[2]}" target="_blank" rel="noopener">Check in on ${esc(c.al[1])}</a>`:''}</div>`;
+/* ---------- leave for the airport: be there 2 hours before; drive time is a typical figure each phone can adjust; Google Maps shows live traffic ---------- */
+const DRIVE={LAX:45,BUR:30,LHR:60,LGW:70,MAN:30,BHX:40,BIO:30,AMS:30,VIE:30};
+const ANAME={LAX:'Los Angeles International Airport',BUR:'Hollywood Burbank Airport',LHR:'Heathrow Airport',LGW:'Gatwick Airport',MAN:'Manchester Airport',BHX:'Birmingham Airport',BIO:'Bilbao Airport',AMS:'Amsterdam Airport Schiphol',VIE:'Vienna International Airport'};
+const driveKey='trips-drive',getDrive=()=>{try{return JSON.parse(localStorage.getItem(driveKey)||'{}')}catch(e){return {}}};
+const fid=i=>i.title+'|'+i.start;
+const tAt=(ms,tz)=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ms));
+function leaveOf(i,t){if(i.gone||i.type!=='flight'||!hasTime(i.start))return null;const dep=toUtc(i.start,i.startTz);if(!dep)return null;
+  const c=code(i.from);// a connection (another flight lands under 10 hours before) needs no taxi
+  if(t&&t.items.some(o=>o!==i&&!o.gone&&o.type==='flight'&&hasTime(o.end)&&dep-toUtc(o.end,o.endTz)>0&&dep-toUtc(o.end,o.endTz)<10*36e5))return null;
+  const drive=getDrive()[fid(i)]||DRIVE[c]||45,be=dep-2*36e5,leave=be-(drive+10)*6e4,tm=(String(i.from).match(/\bT(\d)\b/)||[])[1];
+  const dest=(ANAME[c]||cityOf(i.from)+' airport')+(tm?' Terminal '+tm:''),ap=(typeof AP!=='undefined'&&AP[c])||null;
+  return {i,c,dep,be,leave,drive,tz:i.startTz,dest,ap}}
+const mapsUrl=L=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(L.dest);
+const uberUrl=L=>'https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[formatted_address]='+encodeURIComponent(L.dest)+(L.ap?'&dropoff[latitude]='+L.ap[0]+'&dropoff[longitude]='+L.ap[1]:'')+'&dropoff[nickname]='+encodeURIComponent(L.c);
+function leaveDue(){const now=Date.now(),out=[];if(!DATA)return out;for(const t of DATA.trips)for(const i of t.items){const L=leaveOf(i,t);if(L&&L.leave-now<=24*36e5&&L.dep>now)out.push(L)}return out.sort((a,b)=>a.dep-b.dep)}
+function leaveCard(L){const now=Date.now(),late=now>=L.leave,z=city(L.tz);
+  return `<div class="card leave" data-leave="${esc(fid(L.i))}"><div class="label">Airport · ${esc(L.c)}</div>
+  <div class="lv"><div><div class="big ${late?'bad':''}">${late?'Leave now':'Leave by '+esc(tAt(L.leave,L.tz))}</div><div class="small dim">${late?'You should have left at '+esc(tAt(L.leave,L.tz)):'Book the Uber about 10 minutes before · '+esc(until(L.leave))}${z?' · '+esc(z):''}</div></div></div>
+  <p class="small" style="margin:10px 0 0">Be at the airport by <b>${esc(tAt(L.be,L.tz))}</b>, 2 hours before ${esc(L.i.title.replace(/\s+via.*$/,''))} at ${esc(hm(L.i.start))}.</p>
+  <div class="dstep"><span class="small">Drive</span><button class="btn" type="button" data-drive="-5" aria-label="5 minutes less">−</button><b>${L.drive} min</b><button class="btn" type="button" data-drive="5" aria-label="5 minutes more">+</button><span class="small dim">+ 10 min for the car</span></div>
+  <div class="lbtn"><a class="btn pri" href="${mapsUrl(L)}" target="_blank" rel="noopener">Live traffic</a><a class="btn" href="${uberUrl(L)}" target="_blank" rel="noopener">Open Uber</a></div>
+  <p class="small dim" style="margin:10px 0 0">Live traffic opens Google Maps from where you are. If it shows a longer drive, tap + to match it.</p></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-drive]');if(!b)return;const card=b.closest('[data-leave]'),k=card.dataset.leave;
+  let it=null,tr=null;for(const t of DATA.trips)for(const i of t.items)if(fid(i)===k){it=i;tr=t}
+  const L=leaveOf(it,tr),o=getDrive();o[k]=Math.max(5,Math.min(240,L.drive+Number(b.dataset.drive)));try{localStorage.setItem(driveKey,JSON.stringify(o))}catch(x){}route()});
+setInterval(()=>{if(DATA&&(location.hash||'#today')==='#today'&&document.visibilityState==='visible'&&!document.querySelector('.sheet'))renderToday()},60000);
 /* add a plan: opens Google Calendar ready to save (Mickey invited); it shows here at once and syncs into the app within the hour */
 const TZS=[['Europe/London','UK'],['Europe/Madrid','Spain'],['Europe/Paris','France'],['Europe/Vienna','Austria'],['America/Los_Angeles','LA']];
 const tzFor=p=>/igorre|bilbao|basque|madrid|barcelona|spain/i.test(p)?'Europe/Madrid':/london|stourbridge|manchester|birmingham|uk\b/i.test(p)?'Europe/London':/paris/i.test(p)?'Europe/Paris':/vienna/i.test(p)?'Europe/Vienna':'America/Los_Angeles';
