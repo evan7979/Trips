@@ -26,3 +26,8 @@ Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new 
 - Record it in the travel sheet's Items row, column N ("Docs saved"), as `id|Name|mime`; several are separated by `; `. A document not tied to a booking gets its own Items row.
 - Name boarding passes "Boarding pass …" so the app ticks them off. The app keeps every document on the phone for offline use.
 - Evan and Mickey forward documents to Evan's Gmail with "Trips" in the subject.
+
+## Ubers
+- Airport Ubers are automatic: for every flight (not connections) the app shows "Book by" so they're at the airport 2 hours before departure.
+- When Evan asks for an Uber somewhere, add an Items row: type `uber`, title "Uber to <place>", D = the time to be there (local, as text), E = its time zone, I = the destination address, trip in A. The app then shows the "Book by" card from 8 hours before. Also add a calendar event "Uber - <place>" at the booking time (15 min, Mickey invited, popup at the time).
+- Drive times: live from Google's Routes API when `MAPS_KEY` is set in index.html (a browser key restricted to evan7979.github.io, Routes API only); otherwise a typical figure each phone can adjust.
