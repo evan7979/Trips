@@ -171,6 +171,12 @@ main{padding:18px 0 8px}
 .pk:first-of-type{border-top:0}.pk input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--ok)}
 .pk.done span{color:var(--dim);text-decoration:line-through}.pk .opt{font-size:12px;color:var(--dim);margin-left:6px;text-decoration:none}
 .pkh{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin:14px 0 2px}
+.pbox{border:2px solid var(--blue);border-radius:14px;background:var(--card);padding:4px 14px 14px;margin:10px 0 12px}
+.pbox.allin{border-color:var(--ok)}
+.pbox>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 0 2px}
+.pbox>summary::-webkit-details-marker{display:none}
+.pbox .pti{font-size:17px;font-weight:700}.pbox .pct{font-size:13px;font-weight:700;color:var(--blue)}.pbox.allin .pct{color:var(--ok)}
+.pbox>summary .bar{display:block;grid-column:1/-1;margin:2px 0}
 .pkt{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:26px}
 details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center}
 .scroll{overflow-x:auto}
@@ -385,6 +391,7 @@ function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map
     const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
     const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
+    {const TD=travelDays(tr),tm=ymd(addDays(pd(d),1));if(TD[d])h+=packBox(tr,d,true);else if(TD[tm])h+=packBox(tr,tm,true)}
     const todays=expand([...tr.items,...pendingFor(tr)]).filter(i=>dayOf(i)===d);
     h+=qBar(d);h+=`<div class="day"><h3>Today’s plans</h3><button class="dadd" type="button" data-add="${d}" aria-label="Add a plan today">+</button></div>`+(todays.length?timeline(todays):`<div class="free dim">Nothing planned yet.</div>`);
     h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div><p class="small dim" style="margin:10px 0 0">Card spending shows once the bank feed catches up, usually a day or two.</p></div>`}
@@ -394,7 +401,7 @@ function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map
       h+=`<p class="label">Next trip</p><h1>${esc(splitTitle(t)[0])}</h1>${splitTitle(t)[1]?`<div class="dim" style="font-size:18px;margin-top:4px">${esc(splitTitle(t)[1])}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(nice(t.start))} – ${esc(nice(t.end))} · <span class="count">${days===1?'tomorrow':'in '+days+' days'}</span></p>`;
       const nx=nextItem(t);if(nx)h+=pass(nx.i,t);
       h+=`<div class="card"><div class="kv">${leftFig(m.total,m.net,'Trip budget','days + flights')}</div></div>`;
-      if(days<=14&&(DATA.packing||[]).length){const c=packCount(t);h+=`<a class="row" href="#trip-${esc(t.id)}" data-topack><div class="top2"><b>Packing</b><span class="small ${c.done===c.n?'ok':'dim'}" style="font-weight:700">${c.done===c.n?'All packed':c.done+' of '+c.n+' ready'} ›</span></div></a>`}
+      const pm=nextMove(t);if(pm&&days<=1&&(DATA.packing||[]).length)h+=packBox(t,pm,true);else if(pm&&days<=14&&(DATA.packing||[]).length){const c=packCount(packId(t,pm));h+=`<a class="row" href="#trip-${esc(t.id)}" data-topack="${esc(pm)}"><div class="top2"><b>🧳 Packing for ${esc(short(pm))}</b><span class="small ${c.done===c.n?'ok':'dim'}" style="font-weight:700">${packTxt(c)} ›</span></div></a>`}
       h+=`<a class="row" href="#trip-${esc(t.id)}"><div class="top2"><b>See the whole trip</b><span class="dim">›</span></div></a>`}}
   $('today').innerHTML=h}
 function tripRow(t){const m=tripMoney(t),left=m.total-m.net,[name,where]=splitTitle(t),w=m.total?Math.min(100,Math.max(0,m.net/m.total*100)):0;
@@ -612,7 +619,8 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   for(const i of expand([...t.items,...pendingFor(t)])){const k=dayOf(i);(byDay[k]||(byDay[k]=[])).push(i)}
   const types=Object.fromEntries(t.days.map(x=>[x.d,x.t]));
   const keys=[...new Set([...t.days.map(x=>x.d),...Object.keys(byDay)])].sort();
-  const it=keys.map((k,n)=>`<section class="dblk${n%2?' alt':''}"><div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned</div>`}</section>`).join('');
+  const TD=travelDays(t);
+  const it=keys.map((k,n)=>`<section class="dblk${n%2?' alt':''}"><div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${TD[k]&&k>=today()?packBox(t,k,k===nextMove(t)):''}${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned</div>`}</section>`).join('');
   const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
   $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a><h1 style="margin:2px 0 0">${esc(name)}</h1>
@@ -623,29 +631,35 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
-  ${t.end>=today()?packList(t):''}
   ${tripDocs(t)}
   ${t.end>=today()?`<p><a class="btn" href="#points" data-pf="${esc(t.id)}">Find award seats for this trip</a></p>`:''}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
   ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
-/* ---------- packing list (from the travel sheet's Packing tab). Ticks stay on this phone, per trip ---------- */
+/* ---------- packing list (from the travel sheet's Packing tab), shown on travel days: any day we take a flight or train
+   somewhere else (a connection on the same day counts once). Ticks stay on this phone, one list per travel day ---------- */
+const isMove=i=>!i.gone&&i.type!=='refund'&&(i.type==='flight'||i.type==='train'||/\b(flight|train|eurostar|renfe|ave|avlo|ouigo|ferry)\b/i.test(i.title||''));
+function travelDays(t){const o={},mv=t.items.filter(i=>isMove(i)&&i.start);for(const i of mv){const d=i.start.slice(0,10);if(d<t.start||d>t.end)continue;
+  const ms=toUtc(i.start,i.startTz)||0;if(mv.some(x=>x!==i&&hasTime(x.end)&&ms-toUtc(x.end,x.endTz)>0&&ms-toUtc(x.end,x.endTz)<10*36e5))continue;/* a connection: still mid-journey */if(!o[d]||ms<o[d].ms)o[d]={i,ms}}return o}
+const moveWord=i=>i.type==='flight'||/flight/i.test(i.title)?'flight':/ferry/i.test(i.title)?'ferry':'train';
 const packKey=id=>'trips-pack-'+id;
 const getPack=id=>{try{return JSON.parse(localStorage.getItem(packKey(id))||'[]')}catch(e){return []}};
 const setPack=(id,a)=>{try{localStorage.setItem(packKey(id),JSON.stringify(a))}catch(e){}};
-function packCount(t){const L=(DATA.packing||[]).filter(x=>!x.o),got=new Set(getPack(t.id));return {n:L.length,done:L.filter(x=>got.has(x.i)).length}}
-function packList(t){const L=DATA.packing||[];if(!L.length)return '';const got=new Set(getPack(t.id)),c=packCount(t),secs=[...new Set(L.map(x=>x.s))];
-  const body=secs.map(sec=>`<div class="pkh">${esc(sec)}</div>`+L.filter(x=>x.s===sec).map(x=>`<label class="pk${got.has(x.i)?' done':''}"><input type="checkbox" data-pack="${esc(t.id)}" value="${esc(x.i)}"${got.has(x.i)?' checked':''}><span>${esc(x.i)}${x.o?'<span class="opt">if needed</span>':''}</span></label>`).join('')).join('');
-  const w=c.n?c.done/c.n*100:0;
-  return `<div class="pkt" id="packing"><h2 style="margin:0">Packing</h2><span class="small ${c.done===c.n?'ok':'dim'}" style="font-weight:700" data-packcount="${esc(t.id)}">${c.done===c.n?'All packed':c.done+' of '+c.n+' ready'}</span></div>
-  <details class="card" style="margin-top:10px"${t.start>today()?' open':''}><summary style="cursor:pointer;color:var(--blue);font-weight:600;min-height:32px">Checklist</summary>
-  <div class="bar" style="margin:8px 0 4px"><span style="width:${w}%"></span></div>${body}
-  <p style="margin:12px 0 0"><button class="btn" type="button" data-packreset="${esc(t.id)}">Untick everything</button></p>
+const packId=(t,d)=>t.id+'@'+d;
+function packCount(id){const L=(DATA.packing||[]).filter(x=>!x.o),got=new Set(getPack(id));return {n:L.length,done:L.filter(x=>got.has(x.i)).length}}
+const packTxt=c=>c.done===c.n?'All packed':c.done+' of '+c.n+' packed';
+function packBox(t,day,open){const L=DATA.packing||[];if(!L.length)return '';const id=packId(t,day),got=new Set(getPack(id)),c=packCount(id),secs=[...new Set(L.map(x=>x.s))];
+  const mv=(travelDays(t)[day]||{}).i,when=day===today()?'today’s':day===ymd(addDays(pd(today()),1))?'tomorrow’s':'the',what=mv?moveWord(mv):'trip';
+  const body=secs.map(sec=>`<div class="pkh">${esc(sec)}</div>`+L.filter(x=>x.s===sec).map(x=>`<label class="pk${got.has(x.i)?' done':''}"><input type="checkbox" data-pack="${esc(id)}" value="${esc(x.i)}"${got.has(x.i)?' checked':''}><span>${esc(x.i)}${x.o?'<span class="opt">if needed</span>':''}</span></label>`).join('')).join('');
+  return `<details class="pbox${c.done===c.n?' allin':''}" id="pack-${esc(day)}"${open?' open':''}><summary><span class="pti">🧳 Pack for ${when} ${what}</span><span class="pct" data-packcount="${esc(id)}">${packTxt(c)}</span><span class="bar"><span style="width:${c.n?c.done/c.n*100:0}%"></span></span></summary>
+  ${body}<p style="margin:12px 0 0"><button class="btn" type="button" data-packreset="${esc(id)}">Untick everything</button></p>
   <p class="small dim" style="margin:10px 0 0">Ticks are saved on this phone only, so you and Mickey each have your own. Change the list in the travel sheet’s Packing tab.</p></details>`}
+/* the next travel day still to come on a trip (today counts) */
+const nextMove=t=>Object.keys(travelDays(t)).sort().find(d=>d>=today());
 document.addEventListener('change',e=>{const b=e.target.closest('[data-pack]');if(!b)return;const id=b.dataset.pack;let a=getPack(id).filter(x=>x!==b.value);if(b.checked)a.push(b.value);setPack(id,a);
-  b.closest('.pk').classList.toggle('done',b.checked);const t=DATA.trips.find(x=>x.id===id),c=packCount(t),el=document.querySelector('[data-packcount="'+id+'"]');
-  if(el){el.textContent=c.done===c.n?'All packed':c.done+' of '+c.n+' ready';el.className='small '+(c.done===c.n?'ok':'dim')}
-  const bar=b.closest('details')&&b.closest('details').querySelector('.bar span');if(bar)bar.style.width=(c.n?c.done/c.n*100:0)+'%'});
-document.addEventListener('click',e=>{if(e.target.closest('[data-topack]'))setTimeout(()=>{const el=document.getElementById('packing');if(el)el.scrollIntoView({block:'start'})},120)});
+  b.closest('.pk').classList.toggle('done',b.checked);const c=packCount(id),box=b.closest('.pbox');
+  for(const el of document.querySelectorAll('[data-packcount="'+CSS.escape(id)+'"]'))el.textContent=packTxt(c);
+  if(box){box.classList.toggle('allin',c.done===c.n);const bar=box.querySelector('.bar span');if(bar)bar.style.width=(c.n?c.done/c.n*100:0)+'%'}});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-topack]');if(a)setTimeout(()=>{const el=document.getElementById('pack-'+a.dataset.topack);if(el){el.open=true;el.scrollIntoView({block:'start'})}},120)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-packreset]');if(!b)return;setPack(b.dataset.packreset,[]);route()});
 /* ---------- points: award seats from seats.aero, priced in Capital One miles ---------- */
 /* Capital One miles -> partner miles. Only programs seats.aero covers. Checked Dec 2026. */
