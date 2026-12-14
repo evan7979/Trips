@@ -149,6 +149,7 @@ main{padding:18px 0 8px}
 .lbtn{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.lbtn .btn{flex:1;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center}
 .checkin{background:#fff6e0;border:1px solid #f0c860;border-radius:16px;padding:14px 16px;margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .checkin b{display:block;font-size:17px}.checkin a{white-space:nowrap}
+.qadd{display:flex;gap:8px;margin:14px 0 6px}.qadd input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
 .addform{display:grid;gap:10px;margin-top:10px}
 .addform label{display:grid;gap:4px;font-size:13px;color:var(--dim);font-weight:600}
 .addform input,.addform select{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
@@ -385,7 +386,7 @@ function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
     const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
     const todays=expand([...tr.items,...pendingFor(tr)]).filter(i=>dayOf(i)===d);
-    h+=`<div class="day"><h3>Today’s plans</h3><button class="dadd" type="button" data-add="${d}" aria-label="Add a plan today">+</button></div>`+(todays.length?timeline(todays):`<div class="free dim">Nothing planned yet.</div>`);
+    h+=qBar(d);h+=`<div class="day"><h3>Today’s plans</h3><button class="dadd" type="button" data-add="${d}" aria-label="Add a plan today">+</button></div>`+(todays.length?timeline(todays):`<div class="free dim">Nothing planned yet.</div>`);
     h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div><p class="small dim" style="margin:10px 0 0">Card spending shows once the bank feed catches up, usually a day or two.</p></div>`}
   else{const up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start));const t=up[0];
     if(!t)h='<h1>No trips planned</h1><p class="dim">Add one in the money app’s Trips tab.</p>';
@@ -480,7 +481,7 @@ function leaveCard(L){const now=Date.now(),late=now>=L.book,z=city(L.tz);setTime
 document.addEventListener('click',e=>{const b=e.target.closest('[data-drive]');if(!b)return;const k=b.closest('[data-leave]').dataset.leave;
   let it=null,tr=null;for(const t of DATA.trips)for(const i of t.items)if(fid(i)===k){it=i;tr=t}
   const L=leaveOf(it,tr),o=getDrive();o[k]=Math.max(5,Math.min(240,L.drive+Number(b.dataset.drive)));try{localStorage.setItem(driveKey,JSON.stringify(o))}catch(x){}route()});
-setInterval(()=>{if(DATA&&(location.hash||'#today')==='#today'&&document.visibilityState==='visible'&&!document.querySelector('.sheet'))renderToday()},60000);
+setInterval(()=>{if(DATA&&(location.hash||'#today')==='#today'&&document.visibilityState==='visible'&&!document.querySelector('.sheet')&&!document.activeElement?.closest?.('.qadd'))renderToday()},60000);
 /* add a plan: opens Google Calendar ready to save (Mickey invited); it shows here at once and syncs into the app within the hour */
 const TZS=[['Europe/London','UK'],['Europe/Madrid','Spain'],['Europe/Paris','France'],['Europe/Vienna','Austria'],['America/Los_Angeles','LA']];
 const tzFor=p=>/igorre|bilbao|basque|madrid|barcelona|spain/i.test(p)?'Europe/Madrid':/london|stourbridge|manchester|birmingham|uk\b/i.test(p)?'Europe/London':/paris/i.test(p)?'Europe/Paris':/vienna/i.test(p)?'Europe/Vienna':'America/Los_Angeles';
@@ -490,8 +491,44 @@ const setPend=a=>{try{localStorage.setItem(pendKey,JSON.stringify(a))}catch(e){}
 function pendingFor(t){const have=new Set(t.items.map(i=>i.title.toLowerCase()+'|'+i.start.slice(0,16)));
   const left=getPend().filter(p=>!have.has(p.title.toLowerCase()+'|'+p.start));if(left.length!==getPend().length)setPend(left);
   return left.filter(p=>p.trip===t.name).map(p=>({type:'event',title:p.title,start:p.start,startTz:p.tz,end:p.end,endTz:p.tz,from:'',to:p.loc,ref:'',details:'',cost:0,docs:[],pending:true,_k:'p|'+p.title.toLowerCase()+'|'+p.start}))}
+/* quick add: turns "add an Uber on Wednesday at 5pm to the airport" into the Add a plan form's fields */
+function quickParse(raw,t,base){const DW=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],MO=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  let s=' '+raw.trim().replace(/[.!]+$/,'')+' ';const cut=re=>{const m=s.match(re);if(m)s=s.replace(m[0],' ');return m};
+  s=s.replace(/^\s*(please\s+)?(can you\s+)?(add|book|put( in)?|schedule|log)\s+(an?\s+|the\s+|in\s+)?/i,' ');
+  const ymdOf=dt=>dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+  const P=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)},plus=(k,n)=>{const x=P(k);x.setDate(x.getDate()+n);return ymdOf(x)};
+  let day='',m;
+  if(cut(/\s(?:on\s+)?(?:today|tonight|this (?:morning|afternoon|evening))\s/i))day=base;
+  else if(cut(/\s(?:on\s+)?tomorrow(?: (?:morning|afternoon|evening|night))?\s/i))day=plus(base,1);
+  else if(m=cut(new RegExp('\\s(?:on\\s+|this\\s+|next\\s+)?('+DW.map(w=>w.slice(0,3)+'(?:'+w.slice(3)+')?').join('|')+')\\.?\\s','i'))){const w=DW.findIndex(x=>x.startsWith(m[1].toLowerCase().slice(0,3)));let k=base;for(let n=0;n<7;n++){if(P(k).getDay()===w)break;k=plus(k,1)}day=k}
+  else if(m=cut(new RegExp('\\s(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+('+MO.join('|')+')[a-z]*\\.?\\s','i'))||cut(new RegExp('\\s(?:on\\s+)?('+MO.join('|')+')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s','i'))){
+    const num=/^\d/.test(m[1])?m[1]:m[2],mon=MO.indexOf((/^\d/.test(m[1])?m[2]:m[1]).toLowerCase().slice(0,3));let y=Number(t.start.slice(0,4));let k=ymdOf(new Date(y,mon,Number(num)));if(k<t.start)k=ymdOf(new Date(y+1,mon,Number(num)));day=k}
+  else if(m=cut(/\s(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\s/i)){let k=base.slice(0,8)+String(m[1]).padStart(2,'0');if(k<base){const x=P(base.slice(0,8)+'01');x.setMonth(x.getMonth()+1);k=ymdOf(x).slice(0,8)+String(m[1]).padStart(2,'0')}day=k}
+  const hm=(h,mi,ap,ref)=>{h=Number(h);mi=Number(mi||0);ap=(ap||ref||'').toLowerCase();if(ap.startsWith('p')&&h<12)h+=12;if(ap.startsWith('a')&&h===12)h=0;return String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0')};
+  let a='',b='';const T='(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?';
+  const bare=h=>{h=Number(h);if(h>=12||h===0)return '';if(h<=6)return 'pm';return /dinner|drinks|bar\b|show|concert|tonight|evening|night|party/i.test(raw)?'pm':'am'};
+  if(m=cut(new RegExp('\\s(?:from\\s+|at\\s+)?'+T+'\\s*(?:-|–|to|until|till)\\s*'+T+'(?=\\s)','i'))){
+    if(m[3]||m[6]){b=hm(m[4],m[5],m[6]);a=hm(m[1],m[2],m[3]||m[6]);if(!m[3]&&a>b)a=hm(m[1],m[2],m[6].toLowerCase().startsWith('p')?'am':'pm')}
+    else{a=hm(m[1],m[2],bare(m[1]));b=hm(m[4],m[5],'');while(b<=a&&Number(b.slice(0,2))<12)b=hm(Number(b.slice(0,2))+12,m[5],'')}}
+  else if(m=[...s.matchAll(new RegExp('\\s(?:at\\s+|@\\s*|by\\s+)?'+T+'(?=\\s)','gi'))].find(x=>x[3]||x[2]||/^\s*(at|@|by)/i.test(x[0]))){s=s.replace(m[0],' ');a=m[3]||m[2]?hm(m[1],m[2],m[3]):hm(m[1],0,bare(m[1]))}
+  else if(m=cut(/\s(?:at\s+)?(noon|midday|midnight)\s/i))a=/mid(night)/i.test(m[1])?'00:00':'12:00';
+  if(!a){if(/breakfast|brunch/i.test(s))a='09:30';else if(/lunch/i.test(s))a='12:30';else if(/morning/i.test(raw))a='09:00';else if(/afternoon/i.test(raw))a='14:00';else a='19:00'}
+  const uber=/\b(uber|lyft|taxi|cab|car to)\b/i.test(s);
+  let loc='',locSay='';if(m=cut(/\s(?:to|at|in)\s+((?:the\s+)?([^,]+?))\s*$/i)){loc=m[2].trim();locSay=m[1].trim()}
+  let what=s.replace(/\s+/g,' ').trim().replace(/\s(on|at|for|in|to)$/i,'');
+  if(uber){what=(what.match(/uber|lyft|taxi|cab/i)||['Uber'])[0];what=what[0].toUpperCase()+what.slice(1).toLowerCase();what=loc?what+' to '+locSay:what}
+  else{what=what[0]?what[0].toUpperCase()+what.slice(1):'';if(!what&&loc){what=loc;loc=''}}
+  if(!b){const mins=uber?15:/dinner|lunch|show|concert|match|game|movie/i.test(what)?120:60;const [h,mi]=a.split(':').map(Number),e=(h*60+mi+mins)%1440;b=String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0')}
+  return {title:what,day,start:a,end:b,loc}}
+function qBar(day){return `<form class="qadd" data-qday="${day||''}"><input type="text" enterkeyhint="go" autocomplete="off" placeholder="Quick add: Uber to the airport Wed 5pm" aria-label="Quick add a plan"><button class="btn pri" type="submit">Add</button></form>`}
+function qFill(text){const t=CUR;if(!t||!text.trim())return;const d=today(),base=d>=t.start&&d<=t.end?d:t.start,r=quickParse(text,t,base);
+  if(r.title)$('pTitle').value=r.title;if(r.day)$('pDate').value=r.day;$('pStart').value=r.start;$('pEnd').value=r.end;if(r.loc){$('pLoc').value=r.loc;const z=tzFor(r.loc+' '+placeOn(t,r.day||base));if(z!=='America/Los_Angeles'||/los angeles|\bla\b|lax/i.test(r.loc))$('pTz').value=z}}
+document.addEventListener('submit',e=>{const f=e.target.closest('.qadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value;if(!v.trim())return;
+  openAdd(f.dataset.qday);const q=$('pQuick');if(q){q.value=v;qFill(v)}setTimeout(()=>{const b=document.querySelector('#planForm .pri');if(b)b.focus()},80)});
+document.addEventListener('input',e=>{if(e.target.id==='pQuick')qFill(e.target.value)});
 function addForm(t,day){const d0=day&&day>=t.start&&day<=t.end?day:today()>=t.start&&today()<=t.end?today():t.start,p0=placeOn(t,d0).split(' → ').pop();
   return `<form class="addform" id="planForm" data-trip="${esc(t.name)}">
+  <label>Type it<input id="pQuick" type="text" autocomplete="off" placeholder="e.g. Uber to the airport Wednesday 5pm"></label>
   <label>What<input id="pTitle" required placeholder="e.g. Ricardo &amp; Kat - Dinner"></label>
   <div class="two"><label>Day<input id="pDate" type="date" required min="${t.start}" max="${t.end}" value="${d0}"></label><label>Time zone<select id="pTz">${TZS.map(([z,n])=>`<option value="${z}" ${z===tzFor(p0)?'selected':''}>${n} time</option>`).join('')}</select></label></div>
   <div class="two"><label>Starts<input id="pStart" type="time" required value="19:00"></label><label>Ends<input id="pEnd" type="time" required value="21:00"></label></div>
@@ -503,7 +540,7 @@ function closeSheet(){const s=document.querySelector('.sheet-bg');if(s)s.remove(
 function openAdd(day){const t=CUR;if(!t)return;closeSheet();const s=document.createElement('div');s.className='sheet-bg';
   s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add a plan"><div class="sh"><h2>Add a plan</h2><button class="btn" type="button" data-close-sheet>Cancel</button></div>${addForm(t,day)}</div>`;
   document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()});
-  setTimeout(()=>{const f=$('pTitle');if(f)f.focus()},60)}
+  setTimeout(()=>{const f=$('pQuick');if(f&&!f.value)f.focus()},60)}
 /* edit or delete a plan. Edits are shared between both phones through the "App edits" tab of the travel sheet
    (via the live-refresh script), never written to Google Calendar. Each plan is known by its original type, title and start,
    so if it's changed in Google itself, Google's version shows again. Until an edit reaches the sheet it waits on this phone. */
@@ -556,7 +593,7 @@ async function sendEdits(){if(sending)return 'busy';const url=await kvGet('liveU
   await kvSet('shared',SHARED);sending=false;applyEdits();return err?'error:'+err:'sent'}
 async function afterSave(w){const y=scrollY;route();scrollTo(0,y);toast(w+'…',8000);const r=await sendEdits();
   toast(r==='sent'?w+' for both of you':r==='nolive'?w+' on this phone only. Turn on live refresh in Trips › Settings to share with Mickey':r==='offline'?w+'. Mickey will see it once you’re back online':r.startsWith('error:')?w+' on this phone. Not shared yet: '+r.slice(6):w,r==='sent'?2500:5000)}
-async function syncEdits(){try{await sendEdits();await fetchShared();applyEdits();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}catch(e){}}
+async function syncEdits(){try{await sendEdits();await fetchShared();applyEdits();if(!document.querySelector('.sheet-bg')&&!document.activeElement?.closest?.('.qadd')){const y=scrollY;route();scrollTo(0,y)}}catch(e){}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){e.preventDefault();openEdit(b.dataset.edit);return}
   const d=e.target.closest('[data-del]');if(d){const f=d.closest('form');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Tap again to delete';return}
     saveEdit(f.dataset.k,{del:true});closeSheet();afterSave('Deleted');return}
@@ -582,6 +619,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
     ${brow('Days',m.dayBudget,m.daysSpent,daysSub)}
     ${m.legsKnown?brow('Flights',m.flightBudget,m.flights,legText(t.legs)):`<div class="brow"><div class="l"><b>Flights</b><span class="amt">${money(m.flights)}</span></div><div class="small dim">No flight budget set</div></div>`}</section>`:`<p class="dim">Not counted as a budgeted trip.</p>`}
+  ${t.end>=today()?qBar(''):''}
   <div class="ihead"><h2>Itinerary</h2><div class="seg" role="group" aria-label="View"><button type="button" data-mode="list" class="${tripMode==='list'?'on':''}">List</button><button type="button" data-mode="cal" class="${tripMode==='cal'?'on':''}">Calendar</button></div></div>
   ${tripMode==='cal'?tripCal(t):(it||'<p class="empty">No bookings logged for this trip.</p>')}
   ${refunds.length?`<div class="day"><h3>Paid back</h3></div>${refunds.map(itemCard).join('')}`:''}
@@ -719,7 +757,7 @@ async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liv
   const L={at:Date.now(),from,to,events:j.events||[],items:j.items||[]};await kvSet('live',L);return L}
 let liveBusy=false,liveLast=0;
 async function liveQuiet(){if(liveBusy||!navigator.onLine||Date.now()-liveLast<3e5)return;liveBusy=true;
-  try{await fetchShared().catch(()=>{});const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
+  try{await fetchShared().catch(()=>{});const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')&&!document.activeElement?.closest?.('.qadd')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
 function syncLabel(){if(!DATA)return;const f=ms=>{const g=new Date(ms),same=ymd(g)===today();return (same?'':g.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', ')+g.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
   $('sync').textContent=DATA.liveAt?'Live '+f(DATA.liveAt):(navigator.onLine?'Synced ':'Offline · synced ')+f(Date.parse(DATA.generated))}
 function liveSettings(){return `<details class="more" id="liveSet"><summary>Settings: live refresh from Google</summary><form class="addform card" id="liveForm">
