@@ -36,6 +36,8 @@ for(const tr of S.trips){
 }
 // Edits made in the app, shared by both phones ("App edits" tab: key, trip, edit JSON)
 if(fs.existsSync('edits.json')){out.edits={};for(const r of read('edits.json')){if(!r[0]||r[0]==='Key')continue;try{out.edits[r[0]]=JSON.parse(r[2])}catch(e){}}}
+// Packing list ("Packing" tab: section, item, optional). Ticks stay on each phone.
+if(fs.existsSync('packing.json')){out.packing=read('packing.json').filter(r=>r[1]&&r[0]!=='Section').map(r=>({s:String(r[0]||'Pack').trim(),i:String(r[1]).trim(),o:/^y/i.test(String(r[2]||''))}))}
 fs.writeFileSync('data.json',JSON.stringify(out));
 console.log(out.trips.map(t=>t.name+': '+t.items.length+' items, '+t.ground.length+' card lines').join('\\n'));
 `);
