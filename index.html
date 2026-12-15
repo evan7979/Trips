@@ -340,9 +340,12 @@ const ICON={uber:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path 
  note:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h10l4 4v14H5zm2 6v2h10V9zm0 4v2h10v-2z"/></svg>'};
 ICON.coffee='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zm14 1h1.5a3 3 0 0 1 0 6H16.6a7 7 0 0 0 .4-2h1.5a1 1 0 0 0 0-2H17zM2 20h16v2H2zM8 2c1 1 1 2 0 3s-1 2 0 3H6.5c-1-1-1-2 0-3s1-2 0-3zm4 0c1 1 1 2 0 3s-1 2 0 3h-1.5c-1-1-1-2 0-3s1-2 0-3z"/></svg>';
 ICON.food='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2h1.5v6H9V2h1.5v6H12V2h1.5v7a3.5 3.5 0 0 1-2.75 3.42V22h-2.5v-9.58A3.5 3.5 0 0 1 5.5 9V2zm11.5 0c1.9 0 3 2.3 3 6v5h-2v9H16V4.5C16 3 16.6 2 17.5 2z"/></svg>';
+ICON.shop='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 7V6a4 4 0 0 1 8 0v1h3l1 15H4L5 7zm2 0h4V6a2 2 0 0 0-4 0zm-2 2v2h2V9zm6 0v2h2V9z"/></svg>';
+ICON.music='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 4l12-2v13.5a3.5 3.5 0 1 1-2-3.16V6.4l-8 1.33V18.5a3.5 3.5 0 1 1-2-3.16V4.2z"/></svg>';
 /* Coffees and meals come in as calendar events: pick their icon from the title. */
 const COFFEE=/\b(coffee|caf[eé]s?|espresso|latte|cappuccino|flat white|starbucks|pret|costa|nero|blue bottle|tea room|afternoon tea)\b/i,FOOD=/\b(dinner|lunch|brunch|breakfast|supper|restaurant|bistro|brasserie|trattoria|osteria|taverna|pizzeria|pizza|sushi|ramen|tapas|steakhouse|steak|grill|diner|eatery|pub|gastropub|food|meal|reservation|resy|opentable|tasting menu|kitchen)\b/i;
-const ik=i=>{if(i.type==='event'&&!i._kind){const t=i.title||'';if(COFFEE.test(t))return 'coffee';if(FOOD.test(t))return 'food'}return i._kind||i.type};
+const SHOP=/\b(shop|shops|shopping|store|market|markets|mall|outlet|boutique|harrods|selfridges|liberty|john lewis|primark|ikea|christmas market|souvenirs?)\b/i,MUSIC=/\b(concert|gig|show|musical|opera|symphony|orchestra|philharmonic|recital|festival|band|live music|jazz|ballet|proms|barbican|royal albert hall|o2|wembley|theatre|theater)\b/i;
+const ik=i=>{if(i.type==='event'&&!i._kind){const t=i.title||'';if(COFFEE.test(t))return 'coffee';if(FOOD.test(t))return 'food';if(MUSIC.test(t))return 'music';if(SHOP.test(t))return 'shop'}return i._kind||i.type};
 function when(i){if(i.type==='event'&&hasTime(i.start))return `${hm(i.start)}${hasTime(i.end)?'–'+hm(i.end):''} ${city(i.startTz)}`;if(i.type==='reminder')return 'Reminder';if(!hasTime(i.start)&&!hasTime(i.end))return i.end&&i.end!==i.start?`${short(i.start)} – ${short(i.end)}`:short(i.start);
   const a=hasTime(i.start)?`${hm(i.start)} ${city(i.startTz)}`:'';const b=hasTime(i.end)?`${i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':''}${hm(i.end)} ${city(i.endTz)}`:'';
   if(i.type==='hotel')return `Check in ${short(i.start)}${a?' from '+hm(i.start):''} · out ${short(i.end)}${b?' by '+hm(i.end):''}`;
@@ -363,7 +366,7 @@ function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.r
   const lv=L&&L.dep>Date.now()?`<div class="small" style="margin-top:8px"><b>Book Uber by ${esc(tAt(L.book,L.tz))}</b> <span class="dim">· leave ${esc(tAt(L.leave,L.tz))} · ${L.air?'at the airport':'there'} by ${esc(tAt(L.be,L.tz))} · <a href="${uberUrl(L)}" target="_blank" rel="noopener">Uber</a></span></div>`:'';
   return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${lv}${more}${foot}${docBtns(i)}</div>`}
 /* timeline: hotels get a check-out entry and overnight flights an arrival entry on the day they happen */
-const TCOL={uber:'#111',flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98',coffee:'#8a5a2b',food:'#d9822b'};
+const TCOL={uber:'#111',flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98',coffee:'#8a5a2b',food:'#d9822b',shop:'#c2417e',music:'#5b4bd6'};
 const ZS={'Europe/London':'UK','Europe/Madrid':'Spain','Europe/Paris':'France','Europe/Vienna':'Austria','Europe/Amsterdam':'NL','Europe/Berlin':'Germany','Europe/Lisbon':'Portugal','America/Los_Angeles':'LA','America/New_York':'NY'};
 const atOf=i=>i._at||i.start,tzOf=i=>i._tz||i.startTz,dayOf=i=>atOf(i).slice(0,10),atMs=i=>toUtc(atOf(i),tzOf(i))||0;
 function expand(items){const out=[];for(const i of items){if(i.type==='refund'||i.gone)continue;out.push(i);const e=(i.end||'').slice(0,10);
