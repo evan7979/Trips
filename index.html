@@ -338,6 +338,11 @@ const ICON={uber:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path 
  event:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3v17H4V4h3zm-1 7v10h12V9zm2 2h4v4H8z"/></svg>',
  reminder:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2zm7-6V11a7 7 0 0 0-5-6.7V3a2 2 0 0 0-4 0v1.3A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>',
  note:'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h10l4 4v14H5zm2 6v2h10V9zm0 4v2h10v-2z"/></svg>'};
+ICON.coffee='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zm14 1h1.5a3 3 0 0 1 0 6H16.6a7 7 0 0 0 .4-2h1.5a1 1 0 0 0 0-2H17zM2 20h16v2H2zM8 2c1 1 1 2 0 3s-1 2 0 3H6.5c-1-1-1-2 0-3s1-2 0-3zm4 0c1 1 1 2 0 3s-1 2 0 3h-1.5c-1-1-1-2 0-3s1-2 0-3z"/></svg>';
+ICON.food='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2h1.5v6H9V2h1.5v6H12V2h1.5v7a3.5 3.5 0 0 1-2.75 3.42V22h-2.5v-9.58A3.5 3.5 0 0 1 5.5 9V2zm11.5 0c1.9 0 3 2.3 3 6v5h-2v9H16V4.5C16 3 16.6 2 17.5 2z"/></svg>';
+/* Coffees and meals come in as calendar events: pick their icon from the title. */
+const COFFEE=/\b(coffee|caf[eé]s?|espresso|latte|cappuccino|flat white|starbucks|pret|costa|nero|blue bottle|tea room|afternoon tea)\b/i,FOOD=/\b(dinner|lunch|brunch|breakfast|supper|restaurant|bistro|brasserie|trattoria|osteria|taverna|pizzeria|pizza|sushi|ramen|tapas|steakhouse|steak|grill|diner|eatery|pub|gastropub|food|meal|reservation|resy|opentable|tasting menu|kitchen)\b/i;
+const ik=i=>{if(i.type==='event'&&!i._kind){const t=i.title||'';if(COFFEE.test(t))return 'coffee';if(FOOD.test(t))return 'food'}return i._kind||i.type};
 function when(i){if(i.type==='event'&&hasTime(i.start))return `${hm(i.start)}${hasTime(i.end)?'–'+hm(i.end):''} ${city(i.startTz)}`;if(i.type==='reminder')return 'Reminder';if(!hasTime(i.start)&&!hasTime(i.end))return i.end&&i.end!==i.start?`${short(i.start)} – ${short(i.end)}`:short(i.start);
   const a=hasTime(i.start)?`${hm(i.start)} ${city(i.startTz)}`:'';const b=hasTime(i.end)?`${i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':''}${hm(i.end)} ${city(i.endTz)}`:'';
   if(i.type==='hotel')return `Check in ${short(i.start)}${a?' from '+hm(i.start):''} · out ${short(i.end)}${b?' by '+hm(i.end):''}`;
@@ -349,7 +354,7 @@ const docBtns=i=>{const d=(i.docs||[]).map(x=>`<button class="doc" type="button"
 const refBtn=r=>r?`<button class="ref" type="button" data-copy="${esc(r)}" aria-label="Copy ${esc(r)}"><span class="small dim">Code</span><b>${esc(r)}</b></button>`:'';
 function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.reminder}<span>${esc(i.title)}</span></div>`;
   const isF=i.type==='flight'&&(i.from||i.to);
-  const head=`<div class="ttl">${tl?'':ICON[i.type]||ICON.note}${esc(i.title)}${i.pending?' <span class="chip sync">Syncing</span>':''}${i._edited?' <span class="chip ed2">Edited</span>':''}${i._k&&i.type!=='refund'?`<button class="ed" type="button" data-edit="${esc(i._k)}" aria-label="Edit or delete ${esc(i.title)}">Edit</button>`:''}</div>`;
+  const head=`<div class="ttl">${tl?'':ICON[ik(i)]||ICON[i.type]||ICON.note}${esc(i.title)}${i.pending?' <span class="chip sync">Syncing</span>':''}${i._edited?' <span class="chip ed2">Edited</span>':''}${i._k&&i.type!=='refund'?`<button class="ed" type="button" data-edit="${esc(i._k)}" aria-label="Edit or delete ${esc(i.title)}">Edit</button>`:''}</div>`;
   const body=isF?`<div class="fl"><div><div class="c">${esc(code(i.from))}</div><div class="tm">${esc(hm(i.start)||'—')}</div><div class="pl">${esc(i.from)}</div></div><div class="ar">→</div><div class="r"><div class="c">${esc(code(i.to))}</div><div class="tm">${esc(hasTime(i.end)?(i.end.slice(0,10)!==i.start.slice(0,10)?short(i.end)+' ':'')+hm(i.end):'—')}</div><div class="pl">${esc(i.to)}</div></div></div>`
     :`<div class="when">${esc(tl&&i.type==='event'&&hasTime(i.start)?(hasTime(i.end)?'Until '+hm(i.end):''):when(i))}</div>${i.to||i.from?`<div class="det">${esc(i.type==='hotel'?(i.to||i.from):[i.from,i.to].filter(Boolean).join(' → '))}</div>`:''}`;
   const foot=i.ref||i.cost?`<div class="foot">${refBtn(i.ref)}${i.cost?`<span class="small dim">${i.cost<0?'Paid back '+money(-i.cost,2):money(i.cost,2)}</span>`:''}</div>`:'';
@@ -358,7 +363,7 @@ function itemCard(i,tl){if(i.type==='reminder')return `<div class="rem">${ICON.r
   const lv=L&&L.dep>Date.now()?`<div class="small" style="margin-top:8px"><b>Book Uber by ${esc(tAt(L.book,L.tz))}</b> <span class="dim">· leave ${esc(tAt(L.leave,L.tz))} · ${L.air?'at the airport':'there'} by ${esc(tAt(L.be,L.tz))} · <a href="${uberUrl(L)}" target="_blank" rel="noopener">Uber</a></span></div>`:'';
   return `<div class="item ${i.type==='note'?'note':i.type==='event'?'event':''}">${head}${body}${lv}${more}${foot}${docBtns(i)}</div>`}
 /* timeline: hotels get a check-out entry and overnight flights an arrival entry on the day they happen */
-const TCOL={uber:'#111',flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98'};
+const TCOL={uber:'#111',flight:'#1f6fd1',arrive:'#1f6fd1',hotel:'#7b4fc9',checkout:'#7b4fc9',event:'#2e9b5e',note:'#8a8f98',reminder:'#8a8f98',coffee:'#8a5a2b',food:'#d9822b'};
 const ZS={'Europe/London':'UK','Europe/Madrid':'Spain','Europe/Paris':'France','Europe/Vienna':'Austria','Europe/Amsterdam':'NL','Europe/Berlin':'Germany','Europe/Lisbon':'Portugal','America/Los_Angeles':'LA','America/New_York':'NY'};
 const atOf=i=>i._at||i.start,tzOf=i=>i._tz||i.startTz,dayOf=i=>atOf(i).slice(0,10),atMs=i=>toUtc(atOf(i),tzOf(i))||0;
 function expand(items){const out=[];for(const i of items){if(i.type==='refund'||i.gone)continue;out.push(i);const e=(i.end||'').slice(0,10);
@@ -370,9 +375,9 @@ function tlTime(i){const s=atOf(i);if(hasTime(s))return `${esc(hm(s))}<small>${e
 function ghost(i){const r=i.ref?`<div class="foot">${refBtn(i.ref)}</div>`:'';
   if(i._kind==='checkout')return `<div class="item ghost"><div class="ttl">Check out</div><div class="sub">${esc(i.title)}${hasTime(i.end)?' · by '+esc(hm(i.end)):''}</div>${r}</div>`;
   return `<div class="item ghost"><div class="ttl">Arrive ${esc(code(i.to))}</div><div class="sub">${esc(i.title)} from ${esc(code(i.from))} · ${esc(i.to)}</div></div>`}
-function tlRow(i){const k=i._kind||i.type;
+function tlRow(i){const k=ik(i);
   if(i.type==='reminder')return `<div class="ti"><div class="tm"></div><div class="dot" style="--c:${TCOL.reminder}">${ICON.reminder}</div><div class="rem">${esc(i.title)}</div></div>`;
-  return `<div class="ti"><div class="tm">${tlTime(i)}</div><div class="dot" style="--c:${TCOL[k]||TCOL.note}">${ICON[i.type]||ICON.note}</div><div>${i._kind?ghost(i):itemCard(i,true)}</div></div>`}
+  return `<div class="ti"><div class="tm">${tlTime(i)}</div><div class="dot" style="--c:${TCOL[k]||TCOL.note}">${ICON[ik(i)]||ICON[i.type]||ICON.note}</div><div>${i._kind?ghost(i):itemCard(i,true)}</div></div>`}
 const timeline=a=>`<div class="tl">${sortDay(a).map(tlRow).join('')}</div>`;
 const COVERS=[['#0b5cad','#38a1e6'],['#7b2f8f','#d45d9b'],['#0f766e','#38b2a0'],['#b45309','#f0a640'],['#1e3a8a','#6a7fd8'],['#9f1239','#f0727f']];
 const coverOf=t=>{let h=0;for(const c of t.name)h=(h*31+c.charCodeAt(0))>>>0;const p=COVERS[h%COVERS.length];return `--g1:${p[0]};--g2:${p[1]}`};
@@ -428,7 +433,7 @@ function tripCal(t){const types=Object.fromEntries(t.days.map(x=>[x.d,x.t])),col
   for(let q=from;q<=to;q=addDays(q,1)){const k=ymd(q),dd=q.getDate(),lab=(k===t.start||dd===1)?q.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):dd;
     if(!types[k]&&!items[k]){h+=`<div class="c"><span class="n dim">${lab}</span></div>`;continue}
     const parts=placeOn(t,k).split(' → ').filter(Boolean),its=items[k]||[],c1=col[parts[0]]||'#9aa0aa',c2=col[parts[parts.length-1]]||c1;
-    h+=`<button class="c ${k===today()?'today':''}" type="button" data-day="${k}" style="border-top:6px solid ${c2};background:linear-gradient(${c2}1a,${c2}0d)" aria-label="${esc(dayName(k))}${parts.length?', '+esc(parts.join(' to ')):''}"><span class="n">${lab}</span>${parts.length>1?`<span class="mv"><i style="background:${c1}"></i>→<i style="background:${c2}"></i></span>`:''}${types[k]==='family'?'<span class="fam">Family</span>':''}<span class="ic">${[...new Set(its.map(i=>i.type))].map(x=>ICON[x]||'').join('')}</span></button>`}
+    h+=`<button class="c ${k===today()?'today':''}" type="button" data-day="${k}" style="border-top:6px solid ${c2};background:linear-gradient(${c2}1a,${c2}0d)" aria-label="${esc(dayName(k))}${parts.length?', '+esc(parts.join(' to ')):''}"><span class="n">${lab}</span>${parts.length>1?`<span class="mv"><i style="background:${c1}"></i>→<i style="background:${c2}"></i></span>`:''}${types[k]==='family'?'<span class="fam">Family</span>':''}<span class="ic">${[...new Set(its.map(ik))].map(x=>ICON[x]||'').join('')}</span></button>`}
   h+='</div>';
   return `<div class="legend2">${Object.entries(col).map(([c,v])=>`<span><i style="background:${v}"></i>${esc(c)}</span>`).join('')}</div>${h}<p class="small dim">Colour shows where you sleep that night. Tap a day to see it in the list.</p>`}
 let tripMode='list';
