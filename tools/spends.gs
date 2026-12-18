@@ -65,6 +65,7 @@ function cash_() {
 /* Capital One purchase alerts. Two shapes are read:
  *  "...on December 18, 2026, at PRET A MANGER, a pending authorization or purchase in the amount of $12.40 was placed..."
  *  "Merchant\nPRET A MANGER\nAmount\n$12.40" (the newer layout)                                                    */
+// Searches all mail but spam and trash, so alerts a Gmail filter archives and marks read are still found.
 function card_(from, to) {
   const q = 'from:capitalone.com after:' + from.replace(/-/g, '/') + ' before:' + to.replace(/-/g, '/');
   const seen = {}, res = [];
