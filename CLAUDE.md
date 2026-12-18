@@ -31,3 +31,8 @@ Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new 
 - Airport Ubers are automatic: for every flight (not connections) the app shows "Book by" so they're at the airport 2 hours before departure.
 - When Evan asks for an Uber somewhere, add an Items row: type `uber`, title "Uber to <place>", D = the time to be there (local, as text), E = its time zone, I = the destination address, trip in A. The app then shows the "Book by" card from 8 hours before. Also add a calendar event "Uber - <place>" at the booking time (15 min, Mickey invited, popup at the time).
 - Drive times: live from Google's Routes API when `MAPS_KEY` is set in index.html (a browser key restricted to evan7979.github.io, Routes API only); otherwise a typical figure each phone can adjust.
+
+## Instant spends (card alerts and cash)
+- `tools/spends.gs` is a separate Apps Script web app ("Trips spends") on Evan's account. Its GET returns Capital One purchase alert emails from Gmail (`card`) and the travel sheet's "Spends" tab (`cash`); its POST adds or deletes cash rows. Its address and key are set per phone in Trips › Settings: instant spends.
+- The app counts a card alert until a bank-feed line for the same purchase appears (same amount, or up to 35% more with the same merchant for tips, posted within a week), then the feed line takes over. Bookings and home bills are left out by the `NOT_DAYS` list.
+- Cash in pounds or euros is turned into dollars on the phone at that day's rate and saved with both amounts.
