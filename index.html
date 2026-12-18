@@ -104,6 +104,9 @@ main{padding:18px 0 8px}
 .back{display:inline-flex;align-items:center;gap:6px;color:var(--blue);text-decoration:none;font-weight:600;min-height:44px}
 .day{margin:22px 0 8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:6px}
 .thead h1{font-size:32px}.thead .sub{font-size:18px;color:var(--dim);margin-top:4px}
+.spl{margin:12px 0 0;border-top:1px solid var(--line)}.sp{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.sp .w{flex:1;min-width:0}.sp .a{font-weight:650}
+.x{border:0;background:none;color:var(--dim);cursor:pointer;min-width:32px;min-height:32px;font:inherit;font-size:14px}.x.sure{color:#fff;background:var(--red);border-radius:8px;padding:0 8px}
+.spbar{display:flex;gap:12px;align-items:center;margin:12px 0 0;flex-wrap:wrap}.spbar .small{flex:1;min-width:180px}
 .budget{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:16px 0}
 .budget .main{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .budget .main .big{font-size:36px}
@@ -323,7 +326,7 @@ function tripMoney(tr){const r=DATA.rates,B=DATA.bands;
   const pos=tr.items.filter(i=>i.cost>0),neg=tr.items.filter(i=>i.cost<0);
   const sum=a=>a.reduce((s,i)=>s+i.cost,0);
   const flightsBooked=sum(pos.filter(i=>/flight/i.test(i.type))),otherBooked=sum(pos)-flightsBooked,refunds=-sum(neg);
-  const ground=tr.ground.reduce((s,g)=>s+g.amt,0);
+  const ground=allGround(tr).reduce((s,g)=>s+g.amt,0);
   const book=pos.length?sum(pos):tr.cardBook,flights=pos.length?flightsBooked:tr.cardBook,hotels=pos.length?otherBooked:0;
   const daysSpent=ground+hotels-refunds,L=tr.legs,flightBudget=L.l*B.l+L.m*B.m+L.s*B.s;
   return {n,f,dayBudget,ground,hotels,flights,refunds,daysSpent,flightBudget,legsKnown:L.known,total:dayBudget+flightBudget,net:ground+book-refunds}}
@@ -396,13 +399,13 @@ function onTrip(d){return DATA.trips.find(t=>t.start<=d&&t.end>=d)}
 function nextItem(tr){const now=Date.now();return tr.items.filter(i=>!i.gone&&(i.type==='flight'||i.type==='hotel')).map(i=>({i,ms:toUtc(i.start,i.startTz)})).filter(x=>x.ms&&(x.ms>now-3*36e5||(x.i.type==='hotel'&&toUtc(x.i.end,x.i.endTz)>now))).sort((a,b)=>a.ms-b.ms)[0]}
 function renderToday(){const d=today();const tr=onTrip(d);let h=checkinDue().map(checkinCard).join('')+leaveDue().map(leaveCard).join('');
   if(tr){const m=tripMoney(tr),idx=tr.days.findIndex(x=>x.d===d),dt=tr.days[idx]||{t:'normal'},rate=dt.t==='family'?DATA.rates.f:DATA.rates.n;
-    const spentToday=tr.ground.filter(g=>g.d===d).reduce((s,g)=>s+g.amt,0);
+    const gToday=allGround(tr).filter(g=>g.d===d),spentToday=gToday.reduce((s,g)=>s+g.amt,0);
     h+=`<p class="label">${esc(dayName(d))}</p><h1>Day ${idx+1} of ${tr.days.length}</h1>${placeOn(tr,d)?`<div class="where"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(tr,d))}</div>`:''}<p class="dim" style="margin:4px 0 14px">${esc(tr.title)} · <span class="chip ${dt.t==='family'?'f':'n'}">${dt.t==='family'?'Family':'Normal'} day</span></p>`;
     const nx=nextItem(tr);if(nx)h+=pass(nx.i,tr);
     {const TD=travelDays(tr),tm=ymd(addDays(pd(d),1));if(TD[d])h+=packBox(tr,d,true);else if(TD[tm])h+=packBox(tr,tm,true)}
     const todays=expand([...tr.items,...pendingFor(tr)]).filter(i=>dayOf(i)===d);
     h+=qBar(d);h+=`<div class="day"><h3>Today’s plans</h3><button class="dadd" type="button" data-add="${d}" aria-label="Add a plan today">+</button></div>`+(todays.length?timeline(todays):`<div class="free dim">Nothing planned yet.</div>`);
-    h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div><p class="small dim" style="margin:10px 0 0">Card spending shows once the bank feed catches up, usually a day or two.</p></div>`}
+    h+=`<div class="card"><div class="kv">${leftFig(rate,spentToday,'Today',(dt.t==='family'?'family':'normal')+' day rate')}${leftFig(m.total,m.net,'Trip budget','')}</div>${spendList(gToday)}<div class="spbar"><button class="btn" type="button" data-cash>+ Cash</button><span class="small dim">${SP.at?'⚡ Card spends show as soon as Capital One emails you':'Card spending shows once the bank feed catches up. Set up instant spends in Trips › Settings'}</span></div></div>`}
   else{const up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start));const t=up[0];
     if(!t)h='<h1>No trips planned</h1><p class="dim">Add one in the money app’s Trips tab.</p>';
     else{const days=Math.round((pd(t.start)-pd(d))/864e5),m=tripMoney(t);
@@ -418,7 +421,7 @@ function tripRow(t){const m=tripMoney(t),left=m.total-m.net,[name,where]=splitTi
   <div class="tb"><div class="top2"><b>${esc(short(t.start))} – ${esc(nice(t.end))}</b><span class="small dim">${badge?`<span class="count">${esc(badge)}</span> · `:''}${t.days.length} days</span></div>
   ${t.counted?`<div class="bar ${left<0?'over':''}"><span style="width:${w}%"></span></div><div class="small ${left<0?'bad':'ok'}" style="font-weight:700">${left<0?money(-left)+' over budget':money(left)+' left in the budget'}</div>`:'<div class="small dim">Not counted as a budgeted trip</div>'}</div></a>`}
 function renderTrips(){const d=today();const now=DATA.trips.filter(t=>t.start<=d&&t.end>=d),up=DATA.trips.filter(t=>t.start>d).sort((a,b)=>a.start.localeCompare(b.start)),past=DATA.trips.filter(t=>t.end<d).sort((a,b)=>b.start.localeCompare(a.start));
-  $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}${liveSettings()}`;fillLiveSettings()}
+  $('trips').innerHTML=`<h1>Trips</h1>${now.length?'<p class="sec">Now</p>'+now.map(tripRow).join(''):''}<p class="sec">Upcoming</p>${up.map(tripRow).join('')||'<p class="empty">Nothing booked yet.</p>'}${past.length?`<details class="more"><summary>Past trips (${past.length})</summary>${past.map(tripRow).join('')}</details>`:''}${liveSettings()}${spendSettings()}`;fillLiveSettings();fillSpendSettings()}
 /* where we are each day: the trip's Where lines, else the flight route that day */
 const cityOf=x=>String(x||'').replace(/\([A-Z]{3}\)/g,'').replace(/\bT\d\b/g,'').replace(/\b(Heathrow|Gatwick|Stansted|Luton|Charles de Gaulle|Schiphol|Airport)\b/gi,'').replace(/\s+/g,' ').trim();
 function placeOn(t,d){const fl=t.items.filter(i=>!i.gone&&i.type==='flight'&&i.start.slice(0,10)===d).sort((a,b)=>(toUtc(a.start,a.startTz)||0)-(toUtc(b.start,b.startTz)||0));
@@ -496,7 +499,7 @@ function leaveCard(L){const now=Date.now(),late=now>=L.book,z=city(L.tz);setTime
 document.addEventListener('click',e=>{const b=e.target.closest('[data-drive]');if(!b)return;const k=b.closest('[data-leave]').dataset.leave;
   let it=null,tr=null;for(const t of DATA.trips)for(const i of t.items)if(fid(i)===k){it=i;tr=t}
   const L=leaveOf(it,tr),o=getDrive();o[k]=Math.max(5,Math.min(240,L.drive+Number(b.dataset.drive)));try{localStorage.setItem(driveKey,JSON.stringify(o))}catch(x){}route()});
-setInterval(()=>{if(DATA&&(location.hash||'#today')==='#today'&&document.visibilityState==='visible'&&!document.querySelector('.sheet')&&!document.activeElement?.closest?.('.qadd'))renderToday()},60000);
+setInterval(()=>{if(DATA&&(location.hash||'#today')==='#today'&&document.visibilityState==='visible'&&!document.querySelector('.sheet')&&!document.activeElement?.closest?.('.qadd')){renderToday();spendsQuiet()}},60000);
 /* add a plan: opens Google Calendar ready to save (Mickey invited); it shows here at once and syncs into the app within the hour */
 const TZS=[['Europe/London','UK'],['Europe/Madrid','Spain'],['Europe/Paris','France'],['Europe/Vienna','Austria'],['America/Los_Angeles','LA']];
 const tzFor=p=>/igorre|bilbao|basque|madrid|barcelona|spain/i.test(p)?'Europe/Madrid':/london|stourbridge|manchester|birmingham|uk\b/i.test(p)?'Europe/London':/paris/i.test(p)?'Europe/Paris':/vienna/i.test(p)?'Europe/Vienna':'America/Los_Angeles';
@@ -629,7 +632,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   const keys=[...new Set([...t.days.map(x=>x.d),...Object.keys(byDay)])].sort();
   const TD=travelDays(t);
   const it=keys.map((k,n)=>`<section class="dblk${n%2?' alt':''}"><div class="day" id="d-${k}"><h3>${esc(dayName(k))}</h3>${types[k]==='family'?'<span class="chip f">Family</span>':''}${k===today()?'<span class="chip n" style="background:var(--blueBg);color:#fff;border-color:var(--blueBg)">Today</span>':''}${placeOn(t,k)?`<span class="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>${esc(placeOn(t,k))}</span>`:'<span class="place"></span>'}${k>=t.start&&k<=t.end?`<button class="dadd" type="button" data-add="${k}" aria-label="Add a plan on ${esc(dayName(k))}">+</button>`:''}</div>${TD[k]&&k>=today()?packBox(t,k,k===nextMove(t)):''}${byDay[k]?timeline(byDay[k]):`<div class="free dim">Nothing planned</div>`}</section>`).join('');
-  const refunds=t.items.filter(i=>i.type==='refund'),g=[...t.ground].sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
+  const refunds=t.items.filter(i=>i.type==='refund'),g=allGround(t).sort((a,b)=>b.d.localeCompare(a.d)),left=m.total-m.net;
   const daysSub=[m.n+' × '+money(DATA.rates.n)+' + '+m.f+' × '+money(DATA.rates.f),m.hotels?'incl. '+money(m.hotels)+' hotels':'',m.refunds?money(m.refunds)+' paid back':''].filter(Boolean).join(' · ');
   $('trip').innerHTML=`<a class="back" href="#trips">‹ Trips</a><h1 style="margin:2px 0 0">${esc(name)}</h1>
   ${t.counted?`<section class="budget"><div class="main"><div><div class="label">Trip budget</div><div class="big ${left<0?'bad':'ok'}">${left<0?money(-left)+' over':money(left)+' left'}</div></div><div class="small dim" style="text-align:right">${money(m.net)} spent<br>of ${money(m.total)}</div></div>
@@ -642,7 +645,7 @@ function renderTrip(id){const t=DATA.trips.find(x=>x.id===id);if(!t){location.ha
   ${tripDocs(t)}
   ${t.end>=today()?`<p><a class="btn" href="#points" data-pf="${esc(t.id)}">Find award seats for this trip</a></p>`:''}
   ${t.notes?`<details class="more"><summary>Trip notes</summary><div class="card small" style="white-space:pre-line">${esc(t.notes)}</div></details>`:''}
-  ${g.length?`<details class="more"><summary>${g.length} card payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${esc(x.what)}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div></details>`:''}`}
+  ${g.length?`<details class="more"><summary>${g.length} payments during the trip · ${money(m.ground)}</summary><div class="scroll"><table>${g.map(x=>`<tr><td style="white-space:nowrap">${esc(short(x.d))}</td><td>${x.src==='cash'?'💵 ':x.src==='card'?'⚡ ':''}${esc(x.what)}${x.src==='cash'?` <button class="x" type="button" data-delcash="${esc(x.id)}" aria-label="Delete this cash spend">✕</button>`:''}</td><td class="n">${money(x.amt,2)}</td></tr>`).join('')}</table></div><p class="small dim">⚡ from Capital One’s email, waiting for the bank feed · 💵 cash</p></details>`:''}`}
 /* ---------- packing list (from the travel sheet's Packing tab), shown on travel days: any day we take a flight or train
    somewhere else (a connection on the same day counts once). Ticks stay on this phone, one list per travel day ---------- */
 const isMove=i=>!i.gone&&i.type!=='refund'&&(i.type==='flight'||i.type==='train'||/\b(flight|train|eurostar|renfe|ave|avlo|ouigo|ferry)\b/i.test(i.title||''));
@@ -786,13 +789,88 @@ function liveSettings(){return `<details class="more" id="liveSet"><summary>Sett
   <label>Script web app address<input id="lUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
   <label>Secret key<input id="lKey" type="password" autocomplete="off" placeholder="From the script’s SECRET line"></label>
   <button class="btn pri" type="submit">Save and test</button>
-  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. Card spending still updates hourly.</p></form></details>`}
+  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. For card spending the moment it happens, set up instant spends below.</p></form></details>`}
 async function fillLiveSettings(){const u=$('lUrl'),k=$('lKey');if(!u)return;u.value=(await kvGet('liveUrl'))||'';k.value=(await kvGet('liveKey'))||'';if(u.value)$('liveSet').querySelector('summary').textContent='Settings: live refresh is on'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='liveForm')return;e.preventDefault();
   const url=$('lUrl').value.trim(),key=$('lKey').value.trim();
   if(url&&!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){toast('That should be a script.google.com address',3000);return}
   await kvSet('liveUrl',url);await kvSet('liveKey',key);if(!url||!key){await kvSet('live',null);toast('Live refresh is off');return}
   toast('Testing…',8000);try{const L=await fetchLive();if(L){applyLive(L);syncLabel()}toast('Connected: live refresh is on',3000);route()}catch(err){toast('Saved, but '+err.message,5000)}});
+/* ---------- instant spends: Capital One purchase alerts from Gmail and cash typed here, via the "Trips spends" script ---------- */
+let SP={card:[],cash:[],at:0},CASHQ=[],spBusy=false,spLast=0;
+const NOT_DAYS=/AIR ?FRANCE|AIRLINE|AIRWAYS|AIR CAN|VIRGIN ATLAN|AMERICAN AI|DELTA AIR|SOUTHWESTAI|QATAR|KLM|VUELING|EASYJET|IBERIA|RYANAIR|BRITISH A|AIRBNB|HOTEL|HTL|BOOKING\.COM|EXPEDIA|NETFLIX|SPOTIFY|HBO|DISNEY|HULU|YOUTUBE|PATREON|PARAMOUNT|PEACOCK|APPLE\.COM|AUDIBLE|KINDLE|GOOGLE|ADOBE|DROPBOX|BACKBLAZE|ANTHROPIC|OPENAI|CHATGPT|MICROSOFT|GITHUB|NOTION|ZOOM|AVID|STEINBERG|SPITFIRE|NATIVE INSTR|SPECTRUM|T-?MOBILE|VERIZON|AT&T|LADWP|SOCALGAS|INTUIT|QUICKBOOKS|GUSTO|\bADP\b|AFM|SWEETWATER|SAM ASH|INTEREST|LATE FEE|MEMBER FEE/i;
+const CUR_OF=tz=>/London/.test(tz||'')?'GBP':/^Europe\//.test(tz||'')?'EUR':'USD';
+const SYM={USD:'$',GBP:'£',EUR:'€'};
+const nameKey=s=>String(s||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
+async function spLoad(){SP=(await kvGet('spends'))||SP;CASHQ=(await kvGet('cashQ'))||[]}
+/* the spends a trip's bank feed hasn't caught up with yet, plus cash */
+function extraGround(tr){const feed=tr.ground.map(g=>({...g,used:false})),out=[];
+  for(const a of SP.card||[]){const d=ymd(new Date(a.at));if(d<tr.start||d>tr.end||NOT_DAYS.test(a.what))continue;
+    const lo=ymd(addDays(pd(d),-1)),hi=ymd(addDays(pd(d),7));
+    const hit=feed.find(g=>!g.used&&g.d>=lo&&g.d<=hi&&(Math.abs(g.amt-a.amt)<0.01||(g.amt>a.amt&&g.amt<=a.amt*1.35+1&&nameKey(g.what)===nameKey(a.what))));
+    if(hit){hit.used=true;continue}
+    out.push({d,what:a.what,amt:a.amt,src:'card',id:a.id})}
+  const del=new Set(CASHQ.filter(q=>q.del).map(q=>q.id)),seen=new Set();
+  for(const c of [...(SP.cash||[]),...CASHQ.filter(q=>!q.del)]){if(seen.has(c.id)||del.has(c.id))continue;seen.add(c.id);
+    if(c.d<tr.start||c.d>tr.end)continue;out.push({d:c.d,what:c.what||'Cash',amt:+c.amt,src:'cash',id:c.id,cur:c.cur,local:c.local})}
+  return out}
+const allGround=tr=>[...tr.ground,...extraGround(tr)];
+async function spConf(){const url=await kvGet('spendUrl'),key=(await kvGet('spendKey'))||(await kvGet('liveKey'));return url&&key?{url,key}:null}
+async function fetchSpends(){const c=await spConf();if(!c||!DATA)return false;
+  const d=today(),act=DATA.trips.filter(t=>t.end>=ymd(addDays(pd(d),-14)));if(!act.length)return false;
+  const from=ymd(addDays(pd(act.map(t=>t.start).sort()[0]),-1)),to=ymd(addDays(pd(act.map(t=>t.end).sort().pop()),3));
+  const r=await fetch(c.url+(c.url.includes('?')?'&':'?')+new URLSearchParams({key:c.key,from,to}),{cache:'no-store'});
+  if(!r.ok)throw new Error('Google answered '+r.status);
+  let j;try{j=await r.json()}catch(e){throw new Error('the spends script didn’t answer. Check it’s deployed for “Anyone”')}
+  if(j.error)throw new Error(j.error==='key'?'the secret key doesn’t match the spends script':'spends script: '+j.error);
+  SP={card:j.card||[],cash:j.cash||[],at:Date.now()};await kvSet('spends',SP);return true}
+async function sendCash(){const c=await spConf();if(!c||!CASHQ.length||!navigator.onLine)return;
+  for(const q of [...CASHQ]){const j=await post(c.url,q.del?{key:c.key,action:'delete',id:q.id}:{key:c.key,action:'add',entry:q});
+    if(!j.ok)throw new Error(j.error||'script error');
+    if(q.del)SP.cash=(SP.cash||[]).filter(x=>x.id!==q.id);else if(!(SP.cash||[]).some(x=>x.id===q.id))(SP.cash||(SP.cash=[])).push(q);
+    CASHQ=CASHQ.filter(x=>x!==q);await kvSet('cashQ',CASHQ)}await kvSet('spends',SP)}
+async function spendsQuiet(force){if(spBusy||!navigator.onLine||(!force&&Date.now()-spLast<6e4))return;spBusy=true;
+  try{await sendCash().catch(()=>{});if(await fetchSpends()){spLast=Date.now();if(!document.querySelector('.sheet-bg')&&!document.activeElement?.closest?.('.qadd')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}spBusy=false}
+/* exchange rates for cash in other currencies, kept on the phone */
+async function fxRate(cur){if(cur==='USD')return 1;let F=await kvGet('fx');
+  if(!F||Date.now()-F.at>12*36e5){try{const r=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});const j=await r.json();if(j&&j.rates){F={at:Date.now(),rates:j.rates};await kvSet('fx',F)}}catch(e){}}
+  return (F&&F.rates&&F.rates[cur])||{GBP:0.75,EUR:0.86}[cur]||1}
+function spendList(list){return list.length?`<div class="spl">${list.map(x=>`<div class="sp"><span class="w">${x.src==='cash'?'💵':x.src==='card'?'⚡':'💳'} ${esc(x.what)}${x.cur&&x.cur!=='USD'&&x.local?` <span class="dim small">${SYM[x.cur]||''}${(+x.local).toFixed(2)}</span>`:''}</span><span class="a">${money(x.amt,2)}</span>${x.src==='cash'?`<button class="x" type="button" data-delcash="${esc(x.id)}" aria-label="Delete this cash spend">✕</button>`:''}</div>`).join('')}</div>`:''}
+function openCash(){const t=CUR||onTrip(today());if(!t)return;closeSheet();const d=today(),cur0=localStorage.getItem('trips-cur')||CUR_OF(tzFor(placeOn(t,d)));
+  const s=document.createElement('div');s.className='sheet-bg';
+  s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add cash"><div class="sh"><h2>Add cash</h2><button class="btn" type="button" data-close-sheet>Cancel</button></div>
+  <form class="addform" id="cashForm"><div class="two"><label>Amount<input id="cAmt" inputmode="decimal" autocomplete="off" required placeholder="0.00"></label>
+  <label>Currency<select id="cCur">${['GBP','EUR','USD'].map(c=>`<option ${c===cur0?'selected':''}>${c}</option>`).join('')}</select></label></div>
+  <label>What for (optional)<input id="cWhat" autocomplete="off" placeholder="e.g. Taxi, market, tip"></label>
+  <label>Day<input id="cDay" type="date" min="${t.start}" max="${t.end}" value="${d>=t.start&&d<=t.end?d:t.start}"></label>
+  <button class="btn pri" type="submit">Add to today’s spending</button>
+  <p class="small dim" style="margin:0">Counts straight away and shows on both phones. Other currencies are turned into dollars at today’s rate.</p></form></div>`;
+  document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close-sheet]'))closeSheet()});setTimeout(()=>$('cAmt').focus(),60)}
+document.addEventListener('submit',async e=>{if(e.target.id!=='cashForm')return;e.preventDefault();
+  const local=parseFloat($('cAmt').value.replace(/[^0-9.]/g,'')),cur=$('cCur').value,what=$('cWhat').value.trim(),d=$('cDay').value||today();
+  if(!(local>0)){toast('Type an amount');return}
+  localStorage.setItem('trips-cur',cur);const rate=await fxRate(cur),amt=Math.round(local/rate*100)/100;
+  const q={id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d,amt,what,cur,local};
+  CASHQ.push(q);await kvSet('cashQ',CASHQ);closeSheet();route();
+  toast('Added '+money(amt,2)+(cur!=='USD'?' ('+SYM[cur]+local.toFixed(2)+')':''),2500);
+  if(!(await spConf())){toast('Saved on this phone. Set up instant spends in Trips › Settings to share it',4000);return}
+  sendCash().then(()=>route()).catch(()=>{})});
+document.addEventListener('click',async e=>{const c=e.target.closest('[data-cash]');if(c){e.preventDefault();openCash();return}
+  const x=e.target.closest('[data-delcash]');if(!x)return;
+  if(!x.classList.contains('sure')){x.classList.add('sure');x.textContent='Delete';setTimeout(()=>{x.classList.remove('sure');x.textContent='✕'},3000);return}
+  const id=x.dataset.delcash;if(CASHQ.some(q=>q.id===id&&!q.del))CASHQ=CASHQ.filter(q=>q.id!==id);else CASHQ.push({id,del:true});
+  await kvSet('cashQ',CASHQ);route();sendCash().then(()=>route()).catch(()=>{})});
+function spendSettings(){return `<details class="more" id="spSet"><summary>Settings: instant spends</summary><form class="addform card" id="spForm">
+  <label>Spends script address<input id="sUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label>Secret key<input id="sKey" type="password" autocomplete="off" placeholder="Same as live refresh"></label>
+  <button class="btn pri" type="submit">Save and test</button>
+  <p class="small dim" style="margin:0">Card purchases show the moment Capital One emails you about them, and cash you add shows on both phones. When the bank feed catches up, it takes over from the email so nothing counts twice.</p></form></details>`}
+async function fillSpendSettings(){const u=$('sUrl'),k=$('sKey');if(!u)return;u.value=(await kvGet('spendUrl'))||'';k.value=(await kvGet('spendKey'))||(await kvGet('liveKey'))||'';if(u.value)$('spSet').querySelector('summary').textContent='Settings: instant spends are on'}
+document.addEventListener('submit',async e=>{if(e.target.id!=='spForm')return;e.preventDefault();
+  const url=$('sUrl').value.trim(),key=$('sKey').value.trim();
+  if(url&&!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){toast('That should be a script.google.com address',3000);return}
+  await kvSet('spendUrl',url);await kvSet('spendKey',key);if(!url||!key){toast('Instant spends are off');return}
+  toast('Testing…',8000);try{await sendCash();await fetchSpends();spLast=Date.now();toast('Connected: '+(SP.card||[]).length+' card alerts found',3000);route()}catch(err){toast('Saved, but '+err.message,5000)}});
 function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip','points'].includes(v))v='today';
   for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);
   for(const a of document.querySelectorAll('.tab'))a.classList.toggle('on',a.dataset.v===v||(v==='trip'&&a.dataset.v==='trips'));
@@ -814,6 +892,7 @@ async function refreshAll(){const b=$('refresh');if(b.classList.contains('spin')
       for(const u of shell){const res=await fetch(u+bust,{cache:'reload'});if(!res.ok)continue;const key=new Request(new URL(u,location.href).href);
         for(const n of names){const c=await caches.open(n);await c.put(key,res.clone())}}}catch(e){}
     let msg='nolive';try{if(await fetchLive())msg='live'}catch(e){msg='fail:'+e.message}
+    try{await sendCash();await fetchSpends()}catch(e){}
     try{sessionStorage.setItem('trips-refreshed',msg)}catch(e){}
     location.reload()}
   catch(e){b.classList.remove('spin');toast('Couldn’t reach GitHub. Try again in a moment.')}}
@@ -821,7 +900,7 @@ $('refresh').addEventListener('click',refreshAll);
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
-  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();kvGet('shared').then(x=>{SHARED=x||{};applyEdits();route();syncEdits().then(liveQuiet)})}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+  try{await loadData();await spLoad();$('tabs').hidden=false;route();spendsQuiet(true);prefetchDocs();kvGet('shared').then(x=>{SHARED=x||{};applyEdits();route();syncEdits().then(liveQuiet)})}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
 
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
@@ -854,7 +933,7 @@ document.addEventListener('click',e=>{const dc=e.target.closest('[data-doc]');if
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);toast('Copied '+b.dataset.copy)}catch(err){toast(b.dataset.copy)}});
 addEventListener('hashchange',route);
 addEventListener('online',()=>{if(KEY)loadData().then(()=>{route();syncEdits()}).catch(()=>{})});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(()=>{route();syncEdits();liveQuiet()}).catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KEY)loadData().then(()=>{route();syncEdits();liveQuiet();spendsQuiet()}).catch(()=>{})});
 setInterval(()=>{if(DATA&&!document.hidden&&(location.hash||'#today')==='#today')renderToday()},60000);
 if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
 navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
