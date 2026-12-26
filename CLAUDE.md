@@ -16,7 +16,7 @@ The repository is public, so all trip data is locked:
 Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new app.
 
 ## Refreshing
-- A scheduled task checks Gmail and rebuilds the app once a day. The refresh button cannot read email.
+- A scheduled task checks Gmail and rebuilds the app once a day. With live refresh set up, pressing the refresh button also starts that task through its API trigger (at most once every 15 minutes), so new emails appear a few minutes later. The token lives only in Evan's deployed script.
 - Without live refresh on a phone, the button only reloads the last published build.
 - With it (script address and key in Trips › Settings on each phone), the button and opening the app also read Google Calendar and the Items tab directly. The script is `tools/live-refresh.gs`, deployed by Evan in Google Apps Script; its key must never be committed.
 

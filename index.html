@@ -307,15 +307,16 @@ async function openSealed(sealed){
   const k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
   return crypto.subtle.decrypt({name:'AES-GCM',iv:b64(sealed.iv)},k,b64(sealed.ct))}
 
-async function loadData(){
+async function loadData(bust=''){
   let sealed=null,fromNet=true;
-  try{const r=await fetch('data.enc.json',{cache:'no-store'});if(!r.ok)throw 0;sealed=await r.json()}
+  try{const r=await fetch('data.enc.json'+bust,{cache:'no-store'});if(!r.ok)throw 0;sealed=await r.json()}
   catch(e){fromNet=false;const c=await caches.match(new URL('data.enc.json',location.href).pathname).catch(()=>null);if(c)sealed=await c.json()}
   if(!sealed)throw new Error('No trip data on this phone yet. Open the app once while online.');
   DATA=JSON.parse(new TextDecoder().decode(await openSealed(sealed)));
   const L=await kvGet('live');if(L&&L.at>Date.parse(DATA.generated))applyLive(L);applyEdits();syncLabel();
   let done='';try{done=sessionStorage.getItem('trips-refreshed')||'';sessionStorage.removeItem('trips-refreshed')}catch(e){}
-  if(done)setTimeout(()=>toast(done==='live'?'Up to date · live from your calendar and travel sheet':done==='nolive'?'Reloaded the last daily sync. To pick up newer calendar and travel sheet changes, set up live refresh: Trips tab › Settings':'Couldn’t reach Google ('+done.slice(5)+'). Showing what was already saved',8000),300)}
+  let mail='';try{mail=sessionStorage.getItem('trips-mail')||'';sessionStorage.removeItem('trips-mail')}catch(e){}
+  if(done)setTimeout(()=>toast(done==='live'?'Up to date with your calendar and travel sheet'+mail:done==='nolive'?'Reloaded the last daily sync. To pick up newer calendar and travel sheet changes, set up live refresh: Trips tab › Settings':'Couldn’t reach Google ('+done.slice(5)+'). Showing what was already saved'+mail,8000),300)}
 
 /* ---------- money: same rules as the money app ---------- */
 function tripMoney(tr){const r=DATA.rates,B=DATA.bands;
@@ -781,6 +782,19 @@ async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liv
   let j;try{j=await r.json()}catch(e){throw new Error('the script didn’t answer with trip data. Check it’s deployed for “Anyone”')}
   if(j.error)throw new Error(j.error==='key'?'the secret key doesn’t match the script':'script error: '+j.error);
   const L={at:Date.now(),from,to,events:j.events||[],items:j.items||[]};await kvSet('live',L);return L}
+/* new travel emails: the script starts the travel email check (a Claude scheduled task), which adds what it finds and publishes it a few minutes later */
+async function askMail(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key)return '';
+  try{const j=await post(url,{key,action:'check'});
+    if(j.started){await kvSet('mailWatch',Date.now());return '. Checking your email now: anything new appears here in a few minutes'}
+    if(j.recent){await kvSet('mailWatch',Date.now());return '. Your email was checked in the last 15 minutes'}
+    return j.error&&j.error!=='unknown action'?'. Couldn’t check email: '+j.error:''}
+  catch(e){return '. Couldn’t check email: '+e.message}}
+let mailTimer=null;
+async function watchMail(){clearTimeout(mailTimer);const at=await kvGet('mailWatch');if(!at||Date.now()-at>15*6e4)return;
+  mailTimer=setTimeout(async()=>{
+    if(DATA&&!document.hidden&&navigator.onLine&&!document.querySelector('.sheet-bg')&&!document.activeElement?.closest?.('.qadd')){const was=DATA.generated;
+      try{await loadData('?t='+Date.now());if(DATA.generated>was){await kvSet('mailWatch',null);prefetchDocs();const y=scrollY;route();scrollTo(0,y);toast('Your trips have just been updated',6000);return}}catch(e){}}
+    watchMail()},30000)}
 let liveBusy=false,liveLast=0;
 async function liveQuiet(){if(liveBusy||!navigator.onLine||Date.now()-liveLast<3e5)return;liveBusy=true;
   try{await fetchShared().catch(()=>{});const L=await fetchLive();liveLast=Date.now();if(L){applyLive(L);syncLabel();if(!document.querySelector('.sheet-bg')&&!document.activeElement?.closest?.('.qadd')){const y=scrollY;route();scrollTo(0,y)}}}catch(e){}liveBusy=false}
@@ -790,7 +804,7 @@ function liveSettings(){return `<details class="more" id="liveSet"><summary>Sett
   <label>Script web app address<input id="lUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
   <label>Secret key<input id="lKey" type="password" autocomplete="off" placeholder="From the script’s SECRET line"></label>
   <button class="btn pri" type="submit">Save and test</button>
-  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. New booking emails and card spending are still added by the daily check.</p></form></details>`}
+  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. The refresh button also starts a check of your email for new bookings and boarding passes, which appear a few minutes later. Card spending updates when the trip is next rebuilt.</p></form></details>`}
 async function fillLiveSettings(){const u=$('lUrl'),k=$('lKey');if(!u)return;u.value=(await kvGet('liveUrl'))||'';k.value=(await kvGet('liveKey'))||'';if(u.value)$('liveSet').querySelector('summary').textContent='Settings: live refresh is on'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='liveForm')return;e.preventDefault();
   const url=$('lUrl').value.trim(),key=$('lKey').value.trim();
@@ -817,15 +831,15 @@ async function refreshAll(){const b=$('refresh');if(b.classList.contains('spin')
     try{const names=(await caches.keys()).filter(n=>/^trips-v/.test(n));const shell=['./','./index.html','./manifest.webmanifest'];
       for(const u of shell){const res=await fetchT(u+bust,{cache:'reload'});if(!res.ok)continue;const key=new Request(new URL(u,location.href).href);
         for(const n of names){const c=await caches.open(n);await c.put(key,res.clone())}}}catch(e){}
-    let msg='nolive';try{if(await fetchLive())msg='live'}catch(e){msg='fail:'+e.message}
-    try{sessionStorage.setItem('trips-refreshed',msg)}catch(e){}
+    let msg='nolive';const mail=askMail();try{if(await fetchLive())msg='live'}catch(e){msg='fail:'+e.message}
+    try{sessionStorage.setItem('trips-mail',await mail);sessionStorage.setItem('trips-refreshed',msg)}catch(e){}
     location.reload()}
   catch(e){b.classList.remove('spin');toast('Couldn’t reach GitHub. Try again in a moment.')}}
 $('refresh').addEventListener('click',refreshAll);
 function showLock(msg){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-lock');$('tabs').hidden=true;$('sync').textContent='Locked';if(msg)$('lockMsg').textContent=msg}
 async function start(){
   KEY=await kvGet('key');if(!KEY){showLock();return}
-  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();kvGet('shared').then(x=>{SHARED=x||{};applyEdits();route();syncEdits().then(liveQuiet)})}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
+  try{await loadData();$('tabs').hidden=false;route();prefetchDocs();kvGet('shared').then(x=>{SHARED=x||{};applyEdits();route();syncEdits().then(liveQuiet)});watchMail()}catch(e){showLock(e.message&&/No trip data/.test(e.message)?e.message:'Couldn’t open the trip data. Type the passcode again.')}}
 
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const p=$('pass').value;if(!p)return;$('lockMsg').textContent='Unlocking…';
   try{KEY=await unlock(p);await kvSet('key',KEY);$('pass').value='';$('lockMsg').textContent='';await start()}
