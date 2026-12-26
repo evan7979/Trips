@@ -315,7 +315,7 @@ async function loadData(){
   DATA=JSON.parse(new TextDecoder().decode(await openSealed(sealed)));
   const L=await kvGet('live');if(L&&L.at>Date.parse(DATA.generated))applyLive(L);applyEdits();syncLabel();
   let done='';try{done=sessionStorage.getItem('trips-refreshed')||'';sessionStorage.removeItem('trips-refreshed')}catch(e){}
-  if(done)setTimeout(()=>toast(done==='live'?'Up to date · live from your calendar and travel sheet':done==='nolive'?'Up to date with the last hourly sync. Set up live refresh in Trips › Settings for instant updates':'Couldn’t reach Google ('+done.slice(5)+'). Showing the last sync',5000),300)}
+  if(done)setTimeout(()=>toast(done==='live'?'Up to date · live from your calendar and travel sheet':done==='nolive'?'Reloaded the last daily sync. To pick up newer calendar and travel sheet changes, set up live refresh: Trips tab › Settings':'Couldn’t reach Google ('+done.slice(5)+'). Showing what was already saved',8000),300)}
 
 /* ---------- money: same rules as the money app ---------- */
 function tripMoney(tr){const r=DATA.rates,B=DATA.bands;
@@ -592,7 +592,11 @@ function saveEdit(k,ch){
   if(k.startsWith('p|')){const L=getPend(),p=L.find(x=>'p|'+x.title.toLowerCase()+'|'+x.start===k);if(!p||!ch)return;
     if(ch.del)L.splice(L.indexOf(p),1);else{p.title=ch.title;p.start=ch.start;p.end=ch.end;p.tz=ch.startTz;p.loc=ch.to}setPend(L);return}
   const E=getEdits();E[k]=ch?{...ch,trip:CUR?CUR.name:''}:null;setEdits(E);applyEdits()}
-const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});if(!r.ok)throw new Error('Google answered '+r.status);return r.json()};
+/* fetch that gives up after ms, so a slow or silent server can't leave the app waiting for ever */
+async function fetchT(url,opts={},ms=15000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(url,{...opts,signal:c.signal}),body=await r.arrayBuffer();return new Response([204,304].includes(r.status)?null:body,{status:r.status,headers:r.headers})}
+  catch(e){throw c.signal.aborted?new Error('no answer after '+Math.round(ms/1000)+' seconds'):e}finally{clearTimeout(t)}}
+const post=async(url,body)=>{const r=await fetchT(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)},25000);if(!r.ok)throw new Error('Google answered '+r.status);return r.json()};
 /* the shared list of edits, read through the live-refresh script */
 async function fetchShared(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key||!navigator.onLine)return false;
   const j=await post(url,{key,action:'list'});if(!j.ok)throw new Error(j.error||'script error');SHARED=j.edits||{};await kvSet('shared',SHARED);return true}
@@ -749,7 +753,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-pf]');if(a
 const numv=s=>{const x=parseFloat(String(s??'').replace(/[^0-9.\-]/g,''));return isFinite(x)?x:0};
 const reEsc=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function localAt(dt,tz){const p={};for(const x of new Intl.DateTimeFormat('en-GB',{timeZone:tz||'America/Los_Angeles',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(dt)))p[x.type]=x.value;return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute}
-/* same rules as tools/gen.js, so a live refresh shows what the next hourly build will */
+/* same rules as tools/gen.js, so a live refresh shows what the next daily build will */
 function applyLive(L){if(!L||!DATA)return;const rows=L.items||[],evs=L.events||[];
   for(const tr of DATA.trips){if(tr.end<L.from||tr.start>L.to)continue;
     const its=rows.filter(r=>r[0]===tr.name&&r[1]&&r[1]!=='hidden').map(r=>({type:r[1],title:r[2],start:r[3]||'',startTz:r[4]||'',end:r[5]||'',endTz:r[6]||'',from:r[7]||'',to:r[8]||'',ref:r[9]||'',details:r[10]||'',cost:numv(r[11]),
@@ -772,7 +776,7 @@ function applyLive(L){if(!L||!DATA)return;const rows=L.items||[],evs=L.events||[
 async function fetchLive(){const url=await kvGet('liveUrl'),key=await kvGet('liveKey');if(!url||!key||!DATA)return null;
   const d=today(),act=DATA.trips.filter(t=>t.end>=d);if(!act.length)return null;
   const from=ymd(addDays(pd(act.map(t=>t.start).sort()[0]),-1)),to=ymd(addDays(pd(act.map(t=>t.end).sort().pop()),2));
-  const r=await fetch(url+(url.includes('?')?'&':'?')+new URLSearchParams({key,from,to}),{cache:'no-store'});
+  const r=await fetchT(url+(url.includes('?')?'&':'?')+new URLSearchParams({key,from,to}),{cache:'no-store'},25000);
   if(!r.ok)throw new Error('Google answered '+r.status);
   let j;try{j=await r.json()}catch(e){throw new Error('the script didn’t answer with trip data. Check it’s deployed for “Anyone”')}
   if(j.error)throw new Error(j.error==='key'?'the secret key doesn’t match the script':'script error: '+j.error);
@@ -786,13 +790,13 @@ function liveSettings(){return `<details class="more" id="liveSet"><summary>Sett
   <label>Script web app address<input id="lUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
   <label>Secret key<input id="lKey" type="password" autocomplete="off" placeholder="From the script’s SECRET line"></label>
   <button class="btn pri" type="submit">Save and test</button>
-  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. Card spending still updates hourly.</p></form></details>`}
+  <p class="small dim" style="margin:0">With this set, the refresh button (and opening the app) reads your calendar and travel sheet straight from Google, so changes show at once. Both stay on this phone only. New booking emails and card spending are still added by the daily check.</p></form></details>`}
 async function fillLiveSettings(){const u=$('lUrl'),k=$('lKey');if(!u)return;u.value=(await kvGet('liveUrl'))||'';k.value=(await kvGet('liveKey'))||'';if(u.value)$('liveSet').querySelector('summary').textContent='Settings: live refresh is on'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='liveForm')return;e.preventDefault();
   const url=$('lUrl').value.trim(),key=$('lKey').value.trim();
   if(url&&!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){toast('That should be a script.google.com address',3000);return}
   await kvSet('liveUrl',url);await kvSet('liveKey',key);if(!url||!key){await kvSet('live',null);toast('Live refresh is off');return}
-  toast('Testing…',8000);try{const L=await fetchLive();if(L){applyLive(L);syncLabel()}toast('Connected: live refresh is on',3000);route()}catch(err){toast('Saved, but '+err.message,5000)}});
+  toast('Testing…',26000);try{const L=await fetchLive();if(L){applyLive(L);syncLabel()}toast('Connected: live refresh is on',3000);route()}catch(err){toast('Saved, but '+err.message,5000)}});
 function route(){if(!DATA)return;const h=location.hash.slice(1)||'today';let v=h.startsWith('trip-')?'trip':h;if(!['today','trips','trip','points'].includes(v))v='today';
   for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);
   for(const a of document.querySelectorAll('.tab'))a.classList.toggle('on',a.dataset.v===v||(v==='trip'&&a.dataset.v==='trips'));
@@ -805,13 +809,13 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 async function refreshAll(){const b=$('refresh');if(b.classList.contains('spin'))return;
   if(!navigator.onLine){toast('Offline: showing what’s saved on this phone');return}
   b.classList.add('spin');const bust='?t='+Date.now();
-  try{const r=await fetch('data.enc.json'+bust,{cache:'no-store'});if(!r.ok)throw 0;await r.json();
-    const jobs=[fetch('keybox.json'+bust,{cache:'no-store'}),fetch('bonuses.json'+bust,{cache:'no-store'})];
-    if(DATA)for(const t of DATA.trips)for(const i of t.items)for(const d of (i.docs||[]))jobs.push(fetch('docs/'+d.id+'.enc.json'+bust,{cache:'no-store'}));
+  try{const r=await fetchT('data.enc.json'+bust,{cache:'no-store'});if(!r.ok)throw 0;await r.json();
+    const jobs=[fetchT('keybox.json'+bust,{cache:'no-store'}),fetchT('bonuses.json'+bust,{cache:'no-store'})];
+    if(DATA)for(const t of DATA.trips)for(const i of t.items)for(const d of (i.docs||[]))jobs.push(fetchT('docs/'+d.id+'.enc.json'+bust,{cache:'no-store'}));
     await Promise.allSettled(jobs);
-    try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}catch(e){}
+    try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await Promise.race([reg.update(),new Promise(ok=>setTimeout(ok,8000))])}catch(e){}
     try{const names=(await caches.keys()).filter(n=>/^trips-v/.test(n));const shell=['./','./index.html','./manifest.webmanifest'];
-      for(const u of shell){const res=await fetch(u+bust,{cache:'reload'});if(!res.ok)continue;const key=new Request(new URL(u,location.href).href);
+      for(const u of shell){const res=await fetchT(u+bust,{cache:'reload'});if(!res.ok)continue;const key=new Request(new URL(u,location.href).href);
         for(const n of names){const c=await caches.open(n);await c.put(key,res.clone())}}}catch(e){}
     let msg='nolive';try{if(await fetchLive())msg='live'}catch(e){msg='fail:'+e.message}
     try{sessionStorage.setItem('trips-refreshed',msg)}catch(e){}
@@ -847,7 +851,7 @@ async function openDoc(id,name,mime){toast('Opening…');
 /* keep every document on the phone for offline use */
 function prefetchDocs(){if(!DATA)return;const ids=new Set();for(const t of DATA.trips)for(const i of t.items)for(const d of (i.docs||[]))ids.add(d.id);
   for(const id of ids)fetch('docs/'+id+'.enc.json').catch(()=>{})}
-let tt;function toast(s,ms=1600){const t=$('toast');if(!s){t.classList.remove('on');return}t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
+let tt;function toast(s,ms=1600){const t=$('toast');if(!s){t.classList.remove('on');return}t.textContent=s;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),ms)}
 document.addEventListener('click',e=>{const dc=e.target.closest('[data-doc]');if(dc){openDoc(dc.dataset.doc,dc.dataset.name,dc.dataset.mime);return}
   const m=e.target.closest('[data-mode]');if(m){tripMode=m.dataset.mode;const y=scrollY;route();scrollTo(0,y);return}
   const d=e.target.closest('[data-day]');if(d){tripMode='list';route();const el=document.getElementById('d-'+d.dataset.day);if(el)el.scrollIntoView({block:'start'});}});

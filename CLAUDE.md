@@ -15,6 +15,11 @@ The repository is public, so all trip data is locked:
 
 Bump `VERSION` in `sw.js` whenever `index.html` changes so phones fetch the new app.
 
+## Refreshing
+- A scheduled task checks Gmail and rebuilds the app once a day. The refresh button cannot read email.
+- Without live refresh on a phone, the button only reloads the last published build.
+- With it (script address and key in Trips › Settings on each phone), the button and opening the app also read Google Calendar and the Items tab directly. The script is `tools/live-refresh.gs`, deployed by Evan in Google Apps Script; its key must never be committed.
+
 ## Editing and deleting from the app
 - Edits and deletions made in the app are shared by both phones through the travel sheet's "App edits" tab (Key, Trip, Edit as JSON, Updated), written by the `doPost` in Evan's live-refresh Apps Script. They never change Google Calendar or the Items tab.
 - A plan's key is `type|title in lower case|start` from the original data. If the plan changes in Google itself, the key no longer matches and Google's version shows.
